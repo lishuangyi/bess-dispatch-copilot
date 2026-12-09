@@ -87,13 +87,11 @@ class Replay:
         self.day, self.s, self.src, self.settings_sha = day, settings, src, settings_sha256
         self.out_dir = Path(out_dir) if out_dir else None
         if self.out_dir:
-            self.out_dir.mkdir(parents=True, exist_ok=True)
+            _durable_mkdir(self.out_dir)
             for name in ("decisions.jsonl", "trace.jsonl", "events.jsonl"):
                 if (self.out_dir / name).exists():
                     raise FileExistsError(f"{self.out_dir / name} exists; replay into a fresh directory")
-            (self.out_dir / "snapshots").mkdir(exist_ok=True)
-            _fsync_dir(self.out_dir.parent)  # the new run directory and its snapshots/ entry are durable
-            _fsync_dir(self.out_dir)
+            _durable_mkdir(self.out_dir / "snapshots")
             self.log: DecisionLog | None = DecisionLog(self.out_dir / "decisions.jsonl")
         else:
             self.log = None
@@ -315,6 +313,18 @@ def _durable_write(path: Path, text: str) -> None:
         os.fsync(f.fileno())
     os.replace(tmp, path)
     _fsync_dir(path.parent)
+
+
+def _durable_mkdir(path: Path) -> None:
+    """Create `path` and any missing parents; sync the parent of each new directory so its entry survives."""
+    missing = []
+    p = path
+    while not p.exists():
+        missing.append(p)
+        p = p.parent
+    for d in reversed(missing):
+        d.mkdir()
+        _fsync_dir(d.parent)
 
 
 def _fsync_dir(path: Path) -> None:

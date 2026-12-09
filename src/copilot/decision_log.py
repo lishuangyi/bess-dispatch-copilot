@@ -43,10 +43,17 @@ class DecisionLog:
         chained = record.model_copy(update={"prev_record_hash": self._last_hash, "record_hash": None})
         stored = DecisionRecord.model_validate({**chained.model_dump(), "record_hash": record_digest(chained)})
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        new_file = not self.path.exists()
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(canonical_json(stored.model_dump(mode="json")) + "\n")
             f.flush()
             os.fsync(f.fileno())
+        if new_file:  # the directory entry of a new log must survive a crash too
+            fd = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         self._ids.add(stored.record_id)
         self._last_hash = stored.record_hash
         return stored
