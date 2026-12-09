@@ -42,7 +42,13 @@ from copilot.snapshot import ForecastView, Snapshot
 USE_XGB, FALLBACK, HOLD = "use_xgb", "fallback_naive", "hold"
 FINAL = (USE_XGB, FALLBACK)
 # evidence indices (see decide) that support each XGB check
-CHECK_EVIDENCE = {"issued": (0,), "computed": (0,), "fresh": (1, 7), "complete": (2,), "rolling_error": (3, 4, 8, 9)}
+CHECK_EVIDENCE = {"issued": (0,), "computed": (0,), "fresh": (1, 7), "complete": (2, 10), "rolling_error": (3, 4, 8, 9)}
+
+
+def _iso(t: dt.datetime) -> str:
+    return t.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%MZ")
+
+
 REASON = {
     "issued": "FORECAST_LATE",
     "computed": "FORECAST_UNAVAILABLE",
@@ -142,6 +148,9 @@ def decide(ctx: Context) -> DecisionRecord | None:
         EvidenceRef(path="forecast.prev_day_complete", value=fc.prev_day_complete),
         EvidenceRef(path="quality.scored_days", value=len(q.scored_days), unit="days"),
         EvidenceRef(path="rules.max_mae_ratio", value=ctx.rules.max_mae_ratio),
+        EvidenceRef(path="forecast.expected_slots", value=fc.expected_slots, unit="slots"),
+        EvidenceRef(path="escalation.owner", value=Role.OPERATOR.value if choice == HOLD else None),
+        EvidenceRef(path="escalation.respond_by", value=_iso(ctx.respond_by) if choice == HOLD else None),
     )
     claims = _claims(choice, failed, fc, q, ctx)
     escalation = None
@@ -178,7 +187,7 @@ def _claims(choice: str, failed: list[str], fc: ForecastView, q, ctx: Context) -
             Claim(
                 text=f"Use the XGB forecast: issued with prices through {fc.last_published_day}, "
                 f"all {fc.expected_slots} slots present.",
-                evidence=(0, 1, 2, 7),
+                evidence=(0, 1, 2, 7, 10),
             )
         )
     else:
@@ -203,8 +212,8 @@ def _claims(choice: str, failed: list[str], fc: ForecastView, q, ctx: Context) -
         out.append(
             Claim(
                 text="The seasonal-naive fallback is not usable either; the operator must supply a price forecast "
-                f"by {ctx.respond_by:%Y-%m-%d %H:%M} UTC.",
-                evidence=(5, 6),
+                f"by {_iso(ctx.respond_by)}.",
+                evidence=(5, 6, 11, 12),
             )
         )
     return tuple(out)

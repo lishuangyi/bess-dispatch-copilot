@@ -101,7 +101,7 @@ class Replay:
         self.snapshots: dict[str, Snapshot] = {}
         self.counter: dict[str, int] = {}
         self.frozen = False
-        self.rejected: set[str] = set()
+        self.rejected: set[tuple] = set()
 
     # ----------------------------------------------------------------- helpers
 
@@ -147,9 +147,7 @@ class Replay:
             path = self.out_dir / "snapshots" / f"{snap.sha256}.json"  # type: ignore[operator]
             if not path.exists():
                 path.parent.mkdir(exist_ok=True)
-                tmp = path.with_suffix(".tmp")
-                tmp.write_text(canonical_json(snap) + "\n", encoding="utf-8")
-                os.replace(tmp, path)
+                _durable_write(path, canonical_json(snap) + "\n")
             rec = self.log.append(rec)
         self.records.append(rec)
         self.snapshots[snap.sha256] = snap
@@ -233,7 +231,7 @@ class Replay:
         if e.asset_id not in (None, self.s.site_id):
             self._seen(e, "other_site")
             return
-        if item in self.rejected:
+        if (item, at) in self.rejected:
             self._seen(e, "conflict_rejected", detail="conflicting copies delivered at the same instant")
             return
         before = {x.fact_key: x for x in self.store.visible(at)}.get(e.fact_key)
@@ -275,10 +273,12 @@ class Replay:
         # them is arbitrary, so neither is applied (a conflicting copy arriving later loses to the earlier one).
         groups: dict[tuple, set[str]] = {}
         for e in events:
-            groups.setdefault((e.event_id, e.available_at), set()).add(sha256_obj(e))
-        self.rejected = {eid for (eid, _), hashes in groups.items() if len(hashes) > 1}
+            if e.asset_id in (None, self.s.site_id):  # other sites' events never interact with ours
+                groups.setdefault((e.event_id, e.available_at), set()).add(sha256_obj(e))
+        self.rejected = {key for key, hashes in groups.items() if len(hashes) > 1}
         items: list[tuple[tuple, Tick | Event]] = [(t.key(), t) for t in clock_ticks(self.day, self.s)]
-        items += [(processing_key(e), e) for e in events]
+        # sha256 breaks ties between copies with identical keys, so the order never depends on the script
+        items += [((*processing_key(e), sha256_obj(e)), e) for e in events]
         for _, it in sorted(items, key=lambda x: x[0]):
             if isinstance(it, Tick):
                 self._tick(it)
@@ -303,10 +303,32 @@ def replay_day(
     return Replay(day, settings, src, settings_sha256, out_dir).run(events)
 
 
+def _durable_write(path: Path, text: str) -> None:
+    """Write, fsync, rename atomically, then fsync the directory, so the file survives a crash once this returns."""
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def verify_run(out_dir: Path) -> list[DecisionRecord]:
-    """Check a replay directory: the decision log chain, and every cited snapshot against its hash."""
+    """Check a finished replay directory: the decision log chain, a terminal gate-freeze record, and every cited
+    snapshot against its hash."""
     out_dir = Path(out_dir)
+    if not (out_dir / "decisions.jsonl").exists():
+        raise RunIntegrityError(f"{out_dir} has no decision log")
     records = DecisionLog(out_dir / "decisions.jsonl").records()
+    if not records or records[-1].trigger != f"clock:{GATE_FREEZE}" or records[-1].node != Node.DRAFT_APPROVAL:
+        raise RunIntegrityError("the log does not end with the gate-freeze record (truncated or unfinished run)")
+    if sum(r.trigger == f"clock:{GATE_FREEZE}" for r in records) != 1:
+        raise RunIntegrityError("the log has more than one gate-freeze record")
     for r in records:
         path = out_dir / "snapshots" / f"{r.snapshot_hash}.json"
         if not path.exists():

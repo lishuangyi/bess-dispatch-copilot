@@ -261,10 +261,15 @@ def _rows(day: dt.date, res: str, y: np.ndarray, null_slots=()) -> tuple[Forecas
     )
 
 
-def _training_ok(src: Sources, last_known: dt.date) -> bool:
-    """The model used with information through `last_known` was trained only on days published by then."""
-    cutoff = src.training_cutoff(last_known + dt.timedelta(days=1))
-    return cutoff is None or cutoff <= last_known
+def _training_ok(src: Sources, info: MarketData, last_published: dt.date) -> bool:
+    """The model bess picks for this information set was trained only on days published by its instant.
+
+    bess selects the forward fold by the year after the last hourly price in the information set (which can be
+    earlier than the last published day when data are missing), so the fold is derived the same way here."""
+    if info.hour.empty:
+        return True
+    cutoff = src.training_cutoff(cal.local_date(info.hour.last_ts) + dt.timedelta(days=1))
+    return cutoff is None or cutoff <= last_published
 
 
 def forecast_view(
@@ -281,7 +286,7 @@ def forecast_view(
     last_day = last_published_day(p.run_at, publication_local)
     if cal.day_end_utc(last_day) > cal.day_start_utc(day):
         raise LookAheadError(f"prices of {day} were published before the forecast job ran")
-    if not _training_ok(src, last_day):
+    if not _training_ok(src, info, last_day):
         raise LookAheadError(f"the forecaster used with prices through {last_day} was trained on later data")
     meta = dict(
         issued_at=issue.available_at,
@@ -326,8 +331,10 @@ def _daily_errors(src: Sources, x: dt.date, rules: ReleaseRules, info_now: Marke
         res = resolution_of(x, src.qh_start)
         series = info_now.series(res)
         out = None
-        if series.is_complete(x) and _training_ok(src, x - dt.timedelta(days=1)):
-            info_x = info_at(src.market, rules.da_gate(x), rules.release.da_publication_local)
+        gate_x = rules.da_gate(x)
+        info_x = info_at(src.market, gate_x, rules.release.da_publication_local)
+        last_x = last_published_day(gate_x, rules.release.da_publication_local)
+        if series.is_complete(x) and _training_ok(src, info_x, last_x):
             yx, _ = _run(src.make_forecaster(), x, info_x, res)
             yn, _ = _run(src.make_naive(), x, info_x, res)
             real = series.day_prices(x)
@@ -405,11 +412,11 @@ def commitments_view(
     """Per-block commitments of the candidate plan, each revealed with the result that fixes it."""
     if not (show_fcr or show_afrr):
         return tuple(BlockCommitment(block=b) for b in range(N_BLOCKS)), InputRef(name="plan_commitments")
-    plan = _project(src.plan, PLAN_COLUMNS, "plan").filter(pl.col("day") == day).sort("q")
+    shown = [c for c, on in (("fcr_share", show_fcr), ("afrr_pos_mw", show_afrr), ("afrr_neg_mw", show_afrr)) if on]
+    plan = _project(src.plan, ("day", "q", *shown), "plan").filter(pl.col("day") == day).sort("q")
     blocks = block_of_steps(day, 0.25)
     if plan.height != len(blocks) or plan["q"].to_list() != list(range(len(blocks))):
         raise ValueError(f"plan for {day} has {plan.height} quarter hours, expected {len(blocks)}")
-    shown = [c for c, on in (("fcr_share", show_fcr), ("afrr_pos_mw", show_afrr), ("afrr_neg_mw", show_afrr)) if on]
     plan = plan.select("q", *shown).with_columns(pl.Series("block", blocks))  # unreleased fields never read
     per_block = (
         plan.group_by("block")

@@ -5,9 +5,9 @@
 
 - `decisions.jsonl` is the append-only, hash-chained decision log.
 - `snapshots/<sha256>.json` holds every snapshot that a record cites, including the gate snapshot. A
-  snapshot is written, atomically, before the record that cites it. Its name is the hash of its manifest, and
-  the manifest holds the hash of its content. `copilot.replay.verify_run` checks the log chain and every cited
-  snapshot.
+  snapshot is written and synced to disk, atomically, before the record that cites it. Its name is the hash of its manifest, and
+  the manifest holds the hash of its content. `copilot.replay.verify_run` checks a finished run: the log chain, a single
+  terminal gate-freeze record, and every cited snapshot.
 - `events.jsonl` holds every delivered event with its full payload and what happened to it: superseded
   versions, retractions, conflicts, events for other sites and events after the gate. Nodes never read this
   file.
@@ -37,7 +37,9 @@ Events are deduplicated before dispatch:
 
 - An exact duplicate is dropped.
 - Copies of one event version that arrive at the same instant with different content are all rejected, because
-  the order between them is arbitrary. A conflicting copy that arrives later loses to the earlier one.
+  the order between them is arbitrary. The rejection covers only that instant: an earlier valid copy stands. A
+  conflicting copy that arrives later loses to the earlier one. Ties between identical keys are broken by
+  content hash, so logs never depend on script order.
 - Events for another site are ignored. Events without a site are site-wide.
 - A lower version that arrives after a higher one is noted and never retriggers a node.
 - A retraction is a state change.

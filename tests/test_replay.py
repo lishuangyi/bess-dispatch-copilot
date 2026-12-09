@@ -279,3 +279,84 @@ def test_events_for_another_site_are_ignored():
     res = run({"forecast": []}, extra=[foreign])
     assert [x.as_of for x in readiness(res)] == [berlin(D1, "10:30")]
     assert ("forecast_job:xgb-2026-03-10:v1", "other_site") in [(t["item"], t["action"]) for t in res.trace]
+
+
+# --------------------------------------------------------------------------- review fixes, round 2
+
+
+def test_a_conflict_at_the_gate_does_not_reach_back_to_an_earlier_valid_copy():
+    gate = berlin(D1, "12:00")
+    a = issue_event(D, gate, run_at=berlin(D1, "07:40"))
+    b = issue_event(D, gate, run_at=berlin(D1, "07:40"), null_slots=(2,))
+    base = run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]})
+    with_conflict = run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=[a, b])
+    assert fingerprint(with_conflict) == fingerprint(base)
+
+
+def test_a_foreign_copy_never_suppresses_our_event():
+    foreign = issue_event(D, berlin(D1, "07:45"), run_at=berlin(D1, "07:40"), null_slots=(2,))
+    foreign = foreign.model_copy(update={"asset_id": "BESS-02"})
+    res = run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=[foreign])
+    assert [x.choice for x in readiness(res)] == ["use_xgb"]
+
+
+def test_tied_copies_are_logged_in_the_same_order_whatever_the_script_order(tmp_path):
+    extra = [issue_event(D, berlin(D1, "07:45"), run_at=berlin(D1, "07:40"))]
+    run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra, out=tmp_path / "a")
+    run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra, out=tmp_path / "b", reverse=True)
+    assert (tmp_path / "a" / "events.jsonl").read_text() == (tmp_path / "b" / "events.jsonl").read_text()
+
+
+def test_a_plan_without_afrr_columns_still_freezes_when_afrr_is_not_released():
+    from synthetic import plan_frame
+
+    plan = plan_frame((D,), leaky=False).drop("afrr_pos_mw", "afrr_neg_mw")
+    res = run({"market_results": {"afrr": {"omit": True}}}, src=sources(plan=plan))
+    assert res.records[-1].choice == "NO_BID"
+
+
+def test_training_guard_uses_the_fold_bess_would_pick():
+    """Hourly data end two days early: bess picks the fold by the last hourly day, not the delivery day."""
+    from copilot.snapshot import LookAheadError
+
+    day = dt.date(2026, 1, 1)
+    trunc = market(first=dt.date(2025, 11, 1))
+    trunc = type(trunc)(
+        trunc.hour.truncated_before(dt.datetime(2025, 12, 30, 23, tzinfo=dt.UTC)),
+        trunc.quarterhour.truncated_before(dt.datetime(2025, 12, 30, 23, tzinfo=dt.UTC)),
+    )
+    picked = []
+
+    def cutoff(decision_day):
+        picked.append(decision_day)
+        return dt.date(2025, 12, 31) if decision_day.year == 2026 else dt.date(2024, 12, 31)
+
+    src = sources(days=(day,), market_data=trunc, forecaster=LagForecaster(horizon=2), training_cutoff=cutoff)
+    sc = Scenario(name="t", forecast=({"at": "D-1 07:45", "run_at": "D-1 07:40"},))
+    replay_day(day, S, src, sc.build_events(day, S.release), SHA)
+    assert dt.date(2025, 12, 31) in picked  # last hourly day 2025-12-30 -> the 2025 fold
+    with pytest.raises(LookAheadError):  # a 2025 fold trained through D-1 while only D-2 was known
+        src2 = sources(
+            days=(day,), market_data=market(first=dt.date(2025, 11, 1)), training_cutoff=lambda d: dt.date(2026, 1, 1)
+        )
+        replay_day(day, S, src2, sc.build_events(day, S.release), SHA)
+
+
+def test_verify_run_requires_the_terminal_gate_record(tmp_path):
+    run(out=tmp_path / "r")
+    log = tmp_path / "r" / "decisions.jsonl"
+    log.write_text(log.read_text().splitlines()[0] + "\n")
+    with pytest.raises(RunIntegrityError, match="gate-freeze"):
+        verify_run(tmp_path / "r")
+    with pytest.raises(RunIntegrityError, match="no decision log"):
+        verify_run(tmp_path / "missing")
+
+
+def test_hold_and_success_claims_cite_owner_deadline_and_slot_total():
+    short = market(first=D - dt.timedelta(days=5))
+    hold = readiness(run({"forecast": []}, src=sources(market_data=short)))[0]
+    claim = hold.explanation[-1]
+    assert {11, 12} <= set(claim.evidence)
+    assert hold.evidence[11].value == "operator" and hold.evidence[12].value in claim.text
+    ok = readiness(run())[0]
+    assert 10 in ok.explanation[0].evidence and str(ok.evidence[10].value) in ok.explanation[0].text
