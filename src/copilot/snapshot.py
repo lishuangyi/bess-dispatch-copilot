@@ -15,7 +15,7 @@ The replay clock injects `as_of`; nothing here reads the wall clock. Each input 
   commitments    the bess candidate plan's FCR share (with FCR results) and accepted aFRR MW (with aFRR results).
   targets        the candidate plan's stored energy at the start of D (the end level of D-1's plan, fixed at D-2's
                  FCR gate) and its day-end level for D (decided by the plan's RL layer at D-1's FCR gate, 08:00).
-  events         notices and operator forms already processed, latest version of each fact.
+  events         asset status, notices and operator forms already processed, latest version of each fact.
 
 Only whitelisted fields leave this module: the snapshot types forbid extra fields, so stage-two schedules, SoC
 paths, realised DA prices of D, cash and activation never enter a pre-gate view.
@@ -56,7 +56,7 @@ PLAN_COLUMNS = ("day", "q", "fcr_share", "afrr_pos_mw", "afrr_neg_mw", "e_start_
 FCR_COLUMNS = ("day", "block", "price_eur_mw")
 AFRR_COLUMNS = ("day", "direction", "block", "min", "avg", "marginal")
 NAIVE_ID = "seasonal_naive_d7"
-SHOWN_EVENT_KINDS = (EventKind.OUTAGE_NOTICE, EventKind.POLICY_FORM)
+SHOWN_EVENT_KINDS = (EventKind.ASSET_STATUS, EventKind.OUTAGE_NOTICE, EventKind.POLICY_FORM)
 
 
 class LookAheadError(RuntimeError):

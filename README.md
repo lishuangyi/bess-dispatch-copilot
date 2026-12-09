@@ -29,7 +29,7 @@ Week 2 adds:
 
 See [docs/replay.md](docs/replay.md).
 
-## Status: week 3 (in progress)
+## Status: week 3
 
 Step A adds the draft solver and an independent validator ([docs/solver.md](docs/solver.md)):
 
@@ -52,7 +52,12 @@ Step B adds the approval queue and the full normal-day path ([docs/replay.md](do
 Refused approvals, reminders, expiry and `NO_BID` are all append-only records. Approvals come only from human
 events and bind both the plan hash and the snapshot hash.
 
-The pre-gate exception node, the other nodes, the local models and the evaluation have not been built yet.
+Step C adds the pre-gate exception node ([docs/exception.md](docs/exception.md)). Derates and stored-energy
+windows from the site's own systems, and operator forms without a note, become limits for the solver; the
+validator derives the same limits independently. A change after the draft keeps the plan (re-approval needed),
+re-plans it, or holds and escalates. A form with a note is never applied by itself.
+
+Notice triage, form-note reading, reconciliation, the local models and the evaluation have not been built yet.
 
 ## Setup
 

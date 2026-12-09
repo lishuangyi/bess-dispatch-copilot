@@ -61,3 +61,14 @@ approval:
   version: draft_approval/1
   approver_roles: [trader]               # who may approve or reject a draft
   escalation_owner: operator             # who is asked when no draft can be queued
+
+# Operator policy forms that apply as limits (week 3). A form with a note is escalated, never applied (brief 3.4).
+forms:
+  limit_roles: [asset_manager, operator]
+
+# Pre-gate exception node (week 3, rules baseline).
+exception:
+  version: pre_gate_exception/1
+  min_uplift_eur: 25.0                   # re-plan a still-valid draft only for a larger forecast-valued gain;
+                                         # placeholder, to be locked on development days only
+  escalation_owner: asset_manager        # who answers a hold

@@ -1,6 +1,7 @@
 """Scenario scripts: the events of one replayed delivery day, written relative to the day.
 
-A scenario is day-agnostic YAML; times are local (Europe/Berlin) and written as "D-1 07:45" or "D-2 13:30".
+A scenario is day-agnostic YAML; times are local (Europe/Berlin) and written as "D-1 07:45", "D-2 13:30",
+"D 17:00" (on the delivery day) or "D+1 00:00".
 
     name: late_forecast
     description: the XGB job finishes after the forecast deadline
@@ -10,7 +11,10 @@ A scenario is day-agnostic YAML; times are local (Europe/Berlin) and written as 
       afrr: {at: "D-1 10:20"}      # or {omit: true}
     approvals:                     # human actions on queued drafts (draft = its number in the day's queue)
       - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
-    events: []                     # further events (notices and forms; week 4)
+    events:                        # asset status (site EMS) and operator forms; notices arrive in week 4
+      - {kind: asset_status, at: "D-1 11:10", from: "D 17:00", until: "D 21:00", available_mw: 0.6}
+      - {kind: policy_form, at: "D-1 11:15", from: "D 00:00", until: "D+1 00:00", metric: max_cycles,
+         basis: stored_charge, quantity: 1.0, role: asset_manager}
 
 Default when `forecast` is absent: one issue at D-1 07:45 run at D-1 07:40. `forecast: []` means none is issued.
 No approvals unless scripted: an unapproved draft expires at the gate.
@@ -21,15 +25,26 @@ from __future__ import annotations
 import datetime as dt
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from bess.core import calendar as cal
 from pydantic import BaseModel, ConfigDict, Field
 
-from copilot.schemas import ApprovalActionPayload, Event, ForecastIssuedPayload, MarketResultPayload, Role, Sha256
+from copilot.schemas import (
+    UNITS,
+    ApprovalActionPayload,
+    AssetStatusPayload,
+    Event,
+    ForecastIssuedPayload,
+    MarketResultPayload,
+    Metric,
+    PolicyForm,
+    Role,
+    Sha256,
+)
 from copilot.settings import Release, load_yaml
 
-_TIME = re.compile(r"^D-(\d+) (\d{2}):(\d{2})(?::(\d{2}))?$")
+_TIME = re.compile(r"^D([+-]\d+)? (\d{2}):(\d{2})(?::(\d{2}))?$")
 
 
 def resolve_time(day: dt.date, spec: str) -> dt.datetime:
@@ -37,7 +52,7 @@ def resolve_time(day: dt.date, spec: str) -> dt.datetime:
     if not m:
         raise ValueError(f"bad scenario time {spec!r}; write e.g. 'D-1 07:45'")
     k, h, mi, s = (int(x) if x else 0 for x in m.groups())
-    local = dt.datetime.combine(day - dt.timedelta(days=k), dt.time(h, mi, s), tzinfo=cal.ZONE)
+    local = dt.datetime.combine(day + dt.timedelta(days=k), dt.time(h, mi, s), tzinfo=cal.ZONE)
     return local.astimezone(dt.UTC)
 
 
@@ -72,13 +87,45 @@ def draft_id(site_id: str, day: dt.date, n: int) -> str:
     return f"{site_id}:{day}:draft:{n:02d}"
 
 
+class AssetStatusSpec(_Strict):
+    kind: Literal["asset_status"]
+    at: str
+    from_: str = Field(alias="from")
+    until: str
+    key: str = "status-1"  # one fact per key; versions revise it
+    version: int = Field(default=1, ge=1)
+    retracted: bool = False
+    available_mw: float | None = None
+    e_min_mwh: float | None = None
+    e_max_mwh: float | None = None
+    reason: str | None = None
+
+
+class PolicyFormSpec(_Strict):
+    kind: Literal["policy_form"]
+    at: str
+    from_: str = Field(alias="from")
+    until: str
+    key: str = "form-1"
+    version: int = Field(default=1, ge=1)
+    metric: Metric
+    quantity: float
+    basis: Literal["stored_charge", "discharge", "throughput"] | None = None
+    role: Role = Role.ASSET_MANAGER
+    asset_id: str | None = None  # default: the scenario's site
+    note: str | None = None
+
+
+EventSpec = Annotated[AssetStatusSpec | PolicyFormSpec, Field(discriminator="kind")]
+
+
 class Scenario(_Strict):
     name: str
     description: str = ""
     forecast: tuple[ForecastSpec, ...] | None = None
     market_results: dict[str, ReleaseSpec] = Field(default_factory=dict)
     approvals: tuple[ApprovalSpec, ...] = ()
-    events: tuple[dict, ...] = ()
+    events: tuple[EventSpec, ...] = ()
 
     @classmethod
     def load(cls, path: Path) -> Scenario:
@@ -86,8 +133,6 @@ class Scenario(_Strict):
 
     def build_events(self, day: dt.date, release: Release, site_id: str = "BESS-01") -> list[Event]:
         """Every scripted event of `day`, including the default market-result releases."""
-        if self.events:
-            raise NotImplementedError("notice and form events arrive in week 4")
         start, end = cal.day_start_utc(day), cal.day_end_utc(day)
         out: list[Event] = []
         specs = self.forecast if self.forecast is not None else (ForecastSpec(at="D-1 07:45", run_at="D-1 07:40"),)
@@ -127,6 +172,43 @@ class Scenario(_Strict):
                     effective_at=start,
                     effective_until=end,
                     payload=MarketResultPayload(market=market, delivery_day=day),
+                )
+            )
+        for ev in self.events:
+            frm, until = resolve_time(day, ev.from_), resolve_time(day, ev.until)
+            if isinstance(ev, AssetStatusSpec):
+                payload = AssetStatusPayload(
+                    available_mw=ev.available_mw, e_min_mwh=ev.e_min_mwh, e_max_mwh=ev.e_max_mwh, reason=ev.reason
+                )
+                source, eff = "site_ems", (frm, until)
+            else:
+                at = resolve_time(day, ev.at)
+                payload = PolicyForm(
+                    form_id=f"{ev.key}-{day}",
+                    version=ev.version,
+                    asset_id=ev.asset_id or site_id,
+                    metric=ev.metric,
+                    basis=ev.basis,
+                    quantity=ev.quantity,
+                    unit=UNITS[ev.metric],
+                    effective_from=frm,
+                    effective_until=until,
+                    submitted_at=at,
+                    submitted_by=ev.role,
+                    note=ev.note,
+                )
+                source, eff = "operator_forms", (frm, until)
+            out.append(
+                Event(
+                    source=source,
+                    dedupe_key=f"{ev.key}-{day}",
+                    version=ev.version,
+                    asset_id=site_id,
+                    available_at=resolve_time(day, ev.at),
+                    effective_at=eff[0],
+                    effective_until=eff[1],
+                    retracted=getattr(ev, "retracted", False),
+                    payload=payload,
                 )
             )
         for i, a in enumerate(self.approvals, start=1):

@@ -36,21 +36,24 @@ class Frozen(BaseModel):
 class EventKind(StrEnum):
     MARKET_RESULT = "market_result"
     FORECAST_ISSUED = "forecast_issued"
+    ASSET_STATUS = "asset_status"
     OUTAGE_NOTICE = "outage_notice"
     POLICY_FORM = "policy_form"
     APPROVAL_ACTION = "approval_action"
 
 
 # Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
-# first, so a fact arriving exactly at a deadline is late for it. Then market facts, forecasts, notices, and
-# operator input last (an operator reacting to a notice is processed after it, an approval after a form).
+# first, so a fact arriving exactly at a deadline is late for it. Then market facts, forecasts, the site's own
+# asset status, external notices, and human input last (an operator reacting to a notice is processed after it, an
+# approval after a form).
 CLOCK_PRECEDENCE = -1
 EVENT_PRECEDENCE = {
     EventKind.MARKET_RESULT: 0,
     EventKind.FORECAST_ISSUED: 1,
-    EventKind.OUTAGE_NOTICE: 2,
-    EventKind.POLICY_FORM: 3,
-    EventKind.APPROVAL_ACTION: 4,
+    EventKind.ASSET_STATUS: 2,
+    EventKind.OUTAGE_NOTICE: 3,
+    EventKind.POLICY_FORM: 4,
+    EventKind.APPROVAL_ACTION: 5,
 }
 
 
@@ -63,6 +66,26 @@ class OutageNoticePayload(Frozen):
     available_mw: float | None = Field(default=None, ge=0)
     period_start: UtcDatetime | None = None
     period_end: UtcDatetime | None = None
+
+
+class AssetStatusPayload(Frozen):
+    """The site's own EMS or SCADA reports a derate or a stored-energy window: structured and trusted, unlike
+    third-party outage notices (which go through triage). The limits hold over the event's effective interval.
+    `reason` is free text, shown and never interpreted."""
+
+    kind: Literal[EventKind.ASSET_STATUS] = EventKind.ASSET_STATUS
+    available_mw: float | None = Field(default=None, ge=0)
+    e_min_mwh: float | None = Field(default=None, ge=0)
+    e_max_mwh: float | None = Field(default=None, ge=0)
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _check(self) -> AssetStatusPayload:
+        if self.available_mw is None and self.e_min_mwh is None and self.e_max_mwh is None:
+            raise ValueError("an asset status sets at least one limit")
+        if self.e_min_mwh is not None and self.e_max_mwh is not None and self.e_min_mwh > self.e_max_mwh:
+            raise ValueError("e_min_mwh exceeds e_max_mwh")
+        return self
 
 
 class MarketResultPayload(Frozen):
@@ -144,7 +167,12 @@ class ApprovalActionPayload(Frozen):
 
 
 EventPayload = Annotated[
-    OutageNoticePayload | MarketResultPayload | ForecastIssuedPayload | PolicyForm | ApprovalActionPayload,
+    OutageNoticePayload
+    | MarketResultPayload
+    | ForecastIssuedPayload
+    | AssetStatusPayload
+    | PolicyForm
+    | ApprovalActionPayload,
     Field(discriminator="kind"),
 ]
 
@@ -183,6 +211,8 @@ class Event(Frozen):
             raise ValueError("effective_until must be after effective_at")
         if isinstance(self.payload, ForecastIssuedPayload) and self.payload.run_at > self.available_at:
             raise ValueError("a forecast cannot be issued before the job ran")
+        if isinstance(self.payload, AssetStatusPayload) and (self.effective_until is None or self.asset_id is None):
+            raise ValueError("an asset status names its asset and the end of its interval")
         return self
 
 
@@ -204,6 +234,7 @@ class ApprovalStatus(StrEnum):
     REJECTED = "rejected"
     EXPIRED = "expired"
     SUPERSEDED = "superseded"
+    WITHDRAWN = "withdrawn"
 
 
 class Check(Frozen):

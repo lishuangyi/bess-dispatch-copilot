@@ -81,7 +81,10 @@ def test_forecast_after_the_deadline_is_late():
     assert [(x.choice, x.reason_codes, x.as_of) for x in r] == [
         ("fallback_naive", ("FORECAST_LATE",), berlin(D1, "10:30"))
     ]
-    assert any(t["action"] == "routed" and t["to"] == "pre_gate_exception" for t in res.trace)
+    exc = [x for x in res.records if x.node == Node.PRE_GATE_EXCEPTION]
+    assert [(x.choice, x.trigger, x.as_of) for x in exc] == [
+        ("REPLAN", "event:forecast_job:xgb-2026-03-10:v1", berlin(D1, "10:45"))
+    ]
 
 
 def test_forecast_exactly_at_the_deadline_is_late():

@@ -107,3 +107,22 @@ def test_solver_reproduces_bess_and_the_validator_agrees(env, plan_rows, day):
     assert g.agrees, g
     if day not in ("2025-10-05", "2025-11-26"):
         assert g.same_schedule, g
+
+
+@pytest.mark.parametrize(
+    "scenario,expected",
+    [
+        ("derate_evening", ["use_xgb", "QUEUE", "APPROVE", "REPLAN", "SUPERSEDE", "QUEUE", "APPROVE", "FREEZE"]),
+        ("derate_commitment", ["use_xgb", "QUEUE", "APPROVE", "HOLD", "WITHDRAW", "NO_BID"]),
+        ("derate_minor", ["use_xgb", "QUEUE", "APPROVE", "KEEP", "SUPERSEDE", "QUEUE", "APPROVE", "FREEZE"]),
+    ],
+)
+def test_pre_gate_exception_on_a_real_day(env, scenario, expected):
+    from copilot.replay import replay_day
+    from copilot.scenario import Scenario
+
+    s, src, sh = env
+    day = dt.date(2026, 3, 10)
+    sc = Scenario.load(Path(__file__).resolve().parents[1] / "evals" / "events" / f"{scenario}.yaml")
+    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh)
+    assert [c for _, c in res.choices()] == expected

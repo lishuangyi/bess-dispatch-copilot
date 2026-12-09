@@ -57,14 +57,41 @@ def test_draft_waits_for_the_afrr_results_then_is_approved_and_frozen():
     assert all(c.passed for c in f.options[0].checks)
 
 
-def test_fallback_draft_uses_the_naive_forecast():
-    res = run([approve()], forecast=[{"at": "D-1 10:45", "run_at": "D-1 10:40"}])
-    q = da(res)[0]
-    assert q.as_of == berlin(D1, "10:30") and q.trigger.startswith("record:")
-    assert res.plans[q.plan_hash].forecast_source == "naive"
-    assert res.records[-1].choice == "FREEZE"
-    # the late XGB forecast does not replace the queued draft here (the pre-gate exception node's job)
-    assert any(t["action"] == "routed" for t in res.trace)
+def test_fallback_draft_uses_the_naive_forecast_then_the_late_xgb_replaces_it():
+    res = run(
+        [approve("D-1 10:40"), approve("D-1 11:00", draft=2)], forecast=[{"at": "D-1 10:45", "run_at": "D-1 10:40"}]
+    )
+    assert [r.choice for r in res.records] == [
+        "fallback_naive",
+        "QUEUE",
+        "APPROVE",
+        "REPLAN",
+        "SUPERSEDE",
+        "QUEUE",
+        "APPROVE",
+        "FREEZE",
+    ]
+    q1, q2 = (r for r in res.records if r.choice == "QUEUE")
+    assert q1.as_of == berlin(D1, "10:30") and q1.trigger.startswith("record:")
+    assert res.plans[q1.plan_hash].forecast_source == "naive"
+    assert res.plans[q2.plan_hash].forecast_source == "xgb" and q2.draft_id == draft_id("BESS-01", D, 2)
+    assert res.records[-1].plan_hash == q2.plan_hash
+
+
+def test_a_revision_before_the_first_draft_is_used_by_it():
+    res = run(
+        forecast=[
+            {"at": "D-1 07:45", "run_at": "D-1 07:40", "null_slots": [10]},
+            {"at": "D-1 08:15", "run_at": "D-1 08:10", "version": 2},
+        ]
+    )
+    assert any(t["action"] == "deferred" and t["at"] == berlin(D1, "08:15") for t in res.trace)
+    q = next(r for r in res.records if r.choice == "QUEUE")
+    assert readiness_choice(res) == "fallback_naive" and res.plans[q.plan_hash].forecast_source == "xgb"
+
+
+def readiness_choice(res):
+    return next(r.choice for r in res.records if r.node.value == "forecast_readiness")
 
 
 def test_pending_draft_is_reminded_then_expires():

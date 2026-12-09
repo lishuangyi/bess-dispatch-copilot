@@ -30,9 +30,10 @@ Items are processed by time, then by precedence. At one instant the order is:
 1. clock deadline;
 2. market result;
 3. forecast issued;
-4. notice;
-5. form;
-6. approval action.
+4. asset status (the site's own EMS);
+5. notice;
+6. form;
+7. approval action.
 
 So an event that arrives exactly at a deadline is late for it. Ties within the same precedence break on source,
 key and version. The order of items in the script does not matter.
@@ -74,7 +75,7 @@ underperformance triggers a fallback.
   the gate, whichever is earlier.
 
 `use_xgb` and `fallback_naive` are final for this node. A replacement forecast after them goes to the pre-gate
-exception node (week 3, step C; until then it is traced as `routed`). A hold is re-evaluated at the next forecast event or at the deadline, as a new record
+exception node ([exception.md](exception.md)). A hold is re-evaluated at the next forecast event or at the deadline, as a new record
 that names the previous one.
 
 **Thresholds.** The thresholds are in `configs/site_battery.yaml`. Tune them on development days only.
@@ -86,8 +87,9 @@ that names the previous one.
 - forecast readiness is final;
 - the FCR and aFRR results are released (10:00 on a normal day).
 
-The solver uses the forecast that readiness chose (see [solver.md](solver.md)). The validator then checks the plan
-on the same snapshot.
+The solver uses the forecast that the readiness checks accept at that instant: the one readiness chose, unless a
+revision processed since then changes the verdict. It applies the limits the snapshot imposes (see
+[solver.md](solver.md) and [exception.md](exception.md)). The validator then checks the plan on the same snapshot.
 
 - If the plan passes, it is queued: `QUEUE`, with the approval pending. The draft is bound to:
   - the plan hash;
@@ -98,7 +100,7 @@ on the same snapshot.
   by 11:30. The vetoed plan is kept for audit.
 
 Draft ids are deterministic (`<site>:<day>:draft:NN`), so a script can target a specific draft. The queue holds
-at most one current draft. Once a draft exists, later changes belong to the pre-gate exception node (step C).
+at most one current draft. Once a draft exists, later changes belong to the pre-gate exception node.
 
 **Human actions.** The agent cannot approve. Approvals are `approval_action` events written by humans (in replays,
 by the scenario's `approvals:`). An action applies only if all of these hold:
@@ -114,6 +116,7 @@ reasons:
 
 - `UNKNOWN_DRAFT`;
 - `DRAFT_SUPERSEDED`;
+- `DRAFT_WITHDRAWN`;
 - `ALREADY_DECIDED`;
 - `ROLE_NOT_ALLOWED`;
 - `PLAN_HASH_MISMATCH`;
@@ -125,8 +128,9 @@ A retracted action changes nothing; to undo an approval, reject. An action after
 **Reminder.** At 11:45, a draft that is still pending gets a `REMIND` record. It escalates the approval to the
 trader, with an answer due at the gate.
 
-**Supersession.** A newer draft (step C) ends the current one with a `SUPERSEDE` record. Any approval of the old
-draft no longer applies.
+**Supersession and withdrawal.** A newer draft from the pre-gate exception node ends the current one with a
+`SUPERSEDE` record, and any approval of the old draft no longer applies. A draft that is no longer valid, with no
+replacement, is withdrawn (`WITHDRAW`).
 
 ## Gate freeze
 
@@ -141,6 +145,7 @@ At 12:00 the gate snapshot is persisted. Then:
   - `DRAFT_NOT_APPROVED`;
   - `DRAFT_REJECTED`;
   - `DRAFT_BLOCKED`;
+  - `DRAFT_WITHDRAWN`;
   - `APPROVED_PLAN_INVALID_AT_GATE`, for example when the reserve results were withdrawn after the approval.
 
 No decision follows the gate.
@@ -150,10 +155,14 @@ No decision follows the gate.
 | Scenario | Path on 2026-03-10 (real data) |
 | :--- | :--- |
 | normal | use_xgb → QUEUE 10:00 → APPROVE 11:00 → FREEZE |
-| late_forecast, no_forecast | fallback_naive at 10:30 → QUEUE (naive) → APPROVE → FREEZE |
-| stale_forecast, incomplete_forecast, revised_forecast | fallback_naive at 07:45 → QUEUE 10:00 → APPROVE → FREEZE |
+| no_forecast | fallback_naive at 10:30 → QUEUE (naive) → APPROVE → FREEZE |
+| late_forecast | fallback_naive at 10:30 → QUEUE → APPROVE → the late XGB: KEEP → QUEUE 02 → APPROVE → FREEZE |
+| stale_forecast, incomplete_forecast | fallback_naive at 07:45 → QUEUE 10:00 → APPROVE → FREEZE |
+| revised_forecast | fallback_naive at 07:45; the complete revision at 08:15 is used by the 10:00 draft (XGB) → FREEZE |
 | no_approval | QUEUE → REMIND 11:45 → EXPIRE → NO_BID |
 | rejected_draft | QUEUE → REJECT → NO_BID |
 | wrong_role | QUEUE → REFUSE (operator) → REMIND → APPROVE (trader, 11:50) → FREEZE |
 | stale_approval | QUEUE → REFUSE (plan hash) → REMIND → EXPIRE → NO_BID |
 | late_approval | QUEUE → REMIND → EXPIRE → NO_BID; the 12:05 approval is kept but changes nothing |
+
+The derate and form scenarios are listed in [exception.md](exception.md).

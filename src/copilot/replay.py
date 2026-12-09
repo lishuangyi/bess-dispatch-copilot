@@ -34,9 +34,11 @@ from copilot import __version__
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
 from copilot.hashing import canonical_json, sha256_obj
+from copilot.limits import limits_from_snapshot
 from copilot.nodes import draft_approval as da
 from copilot.nodes import forecast_readiness as fr
-from copilot.plan import Plan
+from copilot.nodes import pre_gate_exception as pge
+from copilot.plan import Limits, Plan
 from copilot.schemas import (
     CLOCK_PRECEDENCE,
     ApprovalActionPayload,
@@ -49,7 +51,7 @@ from copilot.schemas import (
 )
 from copilot.settings import SiteSettings, load_yaml
 from copilot.snapshot import Snapshot, Sources, build_snapshot
-from copilot.solver import load_battery, solve_plan
+from copilot.solver import SolveResult, forecast_prices, load_battery, solve_plan
 from copilot.validator import validate_plan
 
 FORECAST_DEADLINE, APPROVAL_REMINDER, GATE_FREEZE = "forecast_deadline", "approval_reminder", "gate_freeze"
@@ -118,7 +120,7 @@ class Replay:
         self.plans: dict[str, Plan] = {}
         self.drafts: dict[str, da.Draft] = {}
         self.current: da.Draft | None = None  # the queue holds at most one current draft
-        self.blocked = False  # the latest drafting attempt since the last draft was blocked
+        self.no_draft_reason: str | None = None  # DRAFT_BLOCKED / DRAFT_WITHDRAWN while there is no current draft
 
     # ----------------------------------------------------------------- helpers
 
@@ -207,7 +209,7 @@ class Replay:
             if trigger.startswith("clock:"):
                 self._note(at, trigger, "already_decided", record=prior.record_id)
             else:
-                self._note(at, trigger, "routed", to=Node.PRE_GATE_EXCEPTION.value, note="not implemented until week 3")
+                self._exception(at, trigger)
             return
         snap = self.snapshot(at)
         ctx = fr.Context(
@@ -229,38 +231,66 @@ class Replay:
         if rec.choice in fr.FINAL:
             self._draft(at, f"record:{rec.record_id}")
 
+    def _limits(self, snap: Snapshot) -> tuple[Limits, tuple]:
+        day = self.day
+        res = snap.content.forecast.resolution
+        dt_h = cal.RESOLUTION_HOURS[res]
+        starts = [cal.from_ms(int(t)) for t in cal.day_index(day, dt_h).astype("int64")]
+        return limits_from_snapshot(
+            snap.content, starts, dt_h, self.s.forms, self.battery.p_max_mw, self.battery.e_max_mwh
+        )
+
+    def _solve(self, snap: Snapshot, source: str | None) -> tuple[SolveResult, tuple, Limits, tuple]:
+        """Solve on `snap` with the limits it imposes and validate the plan; (result, checks, limits, issues)."""
+        limits, issues = self._limits(snap)
+        if source is None:
+            return SolveResult("no_forecast", detail="no forecast passes its checks"), (), limits, issues
+        res = solve_plan(snap.content, source, self.battery, self.s.solver, limits)
+        checks = self._validate(res.plan, snap).checks if res.ok else ()
+        return res, checks, limits, issues
+
+    def _validate(self, plan: Plan, snap: Snapshot, check_forecast: bool = True):
+        return validate_plan(
+            plan,
+            snap.content,
+            self.battery_dict,
+            self.s.validator,
+            self.s.solver.day_end,
+            check_forecast=check_forecast,
+            form_roles=self.s.forms.limit_roles,
+        )
+
+    def _new_draft(self, base: da.Base, plan: Plan, snap: Snapshot, checks: tuple, readiness_id: str | None) -> None:
+        n = len(self.drafts) + 1
+        draft = da.Draft(
+            draft_id=f"{self.s.site_id}:{self.day}:draft:{n:02d}",
+            record_id=base.record_id,
+            plan=plan,
+            snapshot_hash=snap.sha256,
+            role=Role(self.s.approval.approver_roles[0]),
+            expires_at=self._gate(),
+        )
+        self._append(da.queue(base, draft, checks, readiness_id), snap, plan)
+        self.drafts[draft.draft_id] = draft
+        self.current, self.no_draft_reason = draft, None
+
     def _draft(self, at: dt.datetime, trigger: str) -> None:
         """Solve, validate and queue a draft once readiness is final and the reserves are released."""
         readiness = self._latest(Node.FORECAST_READINESS)
         if readiness is None or readiness.choice not in fr.FINAL:
             return
-        if self.current is not None:  # later changes are the pre-gate exception node's (step C)
+        if self.current is not None:  # later changes are the pre-gate exception node's
             self._note(at, trigger, "draft_exists", draft=self.current.draft_id)
             return
         snap = self.snapshot(at)
-        source = "xgb" if readiness.choice == fr.USE_XGB else "naive"
-        res = solve_plan(snap.content, source, self.battery, self.s.solver)
+        # the forecast the readiness checks accept now: a revision processed since the readiness decision counts
+        res, checks, _, _ = self._solve(snap, self._source(snap))
         if res.status == "reserves_pending":
             self._note(at, trigger, "awaiting_reserves")
             return
-        checks = ()
-        if res.ok:
-            val = validate_plan(res.plan, snap.content, self.battery_dict, self.s.validator, self.s.solver.day_end)
-            checks = val.checks
         base = self._base(trigger, at, snap.sha256)
         if res.ok and all(c.passed for c in checks):
-            n = len(self.drafts) + 1
-            draft = da.Draft(
-                draft_id=f"{self.s.site_id}:{self.day}:draft:{n:02d}",
-                record_id=base.record_id,
-                plan=res.plan,
-                snapshot_hash=snap.sha256,
-                role=Role(self.s.approval.approver_roles[0]),
-                expires_at=self._gate(),
-            )
-            self._append(da.queue(base, draft, checks, readiness.record_id), snap, res.plan)
-            self.drafts[draft.draft_id] = draft
-            self.current, self.blocked = draft, False
+            self._new_draft(base, res.plan, snap, checks, readiness.record_id)
         else:
             rec = da.block(
                 base,
@@ -273,7 +303,91 @@ class Replay:
                 self._respond_by(at),
             )
             self._append(rec, snap, res.plan)
-            self.blocked = True
+            self.no_draft_reason = "DRAFT_BLOCKED"
+
+    def _source(self, snap: Snapshot) -> str | None:
+        """The forecast the readiness checks accept now: XGB if it passes them, else complete seasonal naive."""
+        if all(c.passed for c in fr.xgb_checks(snap, self.s.readiness)):
+            return "xgb"
+        return "naive" if forecast_prices(snap.content, "naive") is not None else None
+
+    def _exception(self, at: dt.datetime, trigger: str) -> None:
+        """Pre-gate exception node: a change after readiness is final."""
+        readiness = self._latest(Node.FORECAST_READINESS)
+        if readiness is None or readiness.choice not in fr.FINAL:
+            self._note(at, trigger, "deferred", note="picked up when readiness is final and the day is drafted")
+            return
+        snap = self.snapshot(at)
+        d = self.current
+        limits, issues = self._limits(snap)
+        if d is None and not issues:
+            if self.no_draft_reason is None:  # nothing drafted yet: the first solve sees the change
+                self._note(at, trigger, "deferred", note="no draft yet; the first solve applies it")
+            else:
+                self._draft(at, trigger)  # after a block or a withdrawal, try again with the new facts
+            return
+        source = self._source(snap)
+        res, cand_checks, _, _ = self._solve(snap, source) if d is not None else (SolveResult("error"), (), None, ())
+        if res.status == "reserves_pending":
+            self._note(at, trigger, "deferred", note="reserve results not released")
+            return
+        free = None
+        if res.ok and limits.sources:
+            f = solve_plan(snap.content, source, self.battery, self.s.solver, Limits())
+            free = f.plan.objective_da_eur if f.ok else None
+        keep_checks: tuple = ()
+        keep_value = None
+        if d is not None:
+            keep_checks = self._validate(d.plan, snap, check_forecast=False).checks
+            if res.ok:
+                keep_value = _value(d.plan, res.plan, self.battery.c_deg_eur_per_mwh)
+        rid = self._next_id(Node.PRE_GATE_EXCEPTION)
+        x = pge.Inputs(
+            record_id=rid,
+            site_id=self.s.site_id,
+            day=self.day,
+            trigger=trigger,
+            as_of=at,
+            snapshot_hash=snap.sha256,
+            versions=self._versions(self.s.exception.version),
+            current_draft_id=d.draft_id if d else None,
+            current_status=d.status if d else None,
+            current_plan=d.plan if d else None,
+            keep_checks=keep_checks,
+            keep_value_eur=keep_value,
+            candidate_status=res.status,
+            candidate_detail=res.detail,
+            candidate=res.plan,
+            candidate_checks=cand_checks,
+            free_objective_eur=free,
+            limit_sources=limits.sources,
+            issues=tuple((i.event_id, i.reason, i.detail) for i in issues),
+            min_uplift_eur=self.s.exception.min_uplift_eur,
+            owner=Role(self.s.exception.escalation_owner),
+            respond_by=self._respond_by(at),
+            new_draft_id=f"{self.s.site_id}:{self.day}:draft:{len(self.drafts) + 1:02d}",
+            expires_at=self._gate(),
+        )
+        out = pge.decide(x)
+        self._append(out.record, snap, out.queue_plan)
+        follow = f"record:{rid}"
+        if out.queue_plan is not None and d is not None:
+            self._append(
+                da.supersede(self._base(follow, at, d.snapshot_hash), d, x.new_draft_id),
+                self.snapshots[d.snapshot_hash],
+                d.plan,
+            )
+            d.status = "superseded"
+            checks = keep_checks if out.queue_plan is d.plan else cand_checks
+            self._new_draft(self._base(follow, at, snap.sha256), out.queue_plan, snap, checks, readiness.record_id)
+        elif out.withdraw and d is not None:
+            self._append(
+                da.withdraw(self._base(follow, at, d.snapshot_hash), d, rid), self.snapshots[d.snapshot_hash], d.plan
+            )
+            d.status = "withdrawn"
+            self.current, self.no_draft_reason = None, "DRAFT_WITHDRAWN"
+        if d is None and self.no_draft_reason is not None:
+            self._draft(at, follow)
 
     def _approval(self, e: Event) -> None:
         p = e.payload
@@ -287,6 +401,8 @@ class Replay:
             refusal = ("UNKNOWN_DRAFT", "no such draft")
         elif d.status == "superseded":
             refusal = ("DRAFT_SUPERSEDED", "the draft was replaced by a newer one")
+        elif d.status == "withdrawn":
+            refusal = ("DRAFT_WITHDRAWN", "the draft was withdrawn as no longer valid")
         elif d.status != "pending":
             refusal = ("ALREADY_DECIDED", f"the draft is already {d.status}")
         elif p.role.value not in self.s.approval.approver_roles:
@@ -345,7 +461,7 @@ class Replay:
         elif d is not None:
             reason = {"expired": "DRAFT_NOT_APPROVED", "rejected": "DRAFT_REJECTED"}[d.status]
         else:
-            reason = "DRAFT_BLOCKED" if self.blocked else "NO_DRAFT"
+            reason = self.no_draft_reason or "NO_DRAFT"
         rec = da.no_bid(self._base(trigger, at, snap.sha256), reason, d, readiness, checks)
         self._append(rec, snap, d.plan if d else None)
         self.frozen = True
@@ -388,8 +504,31 @@ class Replay:
         elif e.kind == EventKind.APPROVAL_ACTION:
             self._seen(e, change)
             self._approval(e)
+        elif e.kind in (EventKind.ASSET_STATUS, EventKind.POLICY_FORM):
+            self._seen(e, change)
+            if self._concerns_day(e, before):
+                self._exception(at, f"event:{item}")
+            else:
+                self._note(at, item, "not_for_this_day")
         else:
-            self._seen(e, change, routed="notice_triage/form_intake (week 4)")
+            self._seen(e, change, routed="notice_triage (week 4)")
+
+    def _concerns_day(self, e: Event, before: Event | None) -> bool:
+        """The fact (or the version it replaces) limits a slot of D."""
+        start, end = cal.day_start_utc(self.day), cal.day_end_utc(self.day)
+
+        def hits(x: Event | None) -> bool:
+            if x is None:
+                return False
+            p = x.payload
+            a, b = (
+                (p.effective_from, p.effective_until)
+                if x.kind == EventKind.POLICY_FORM
+                else (x.effective_at, x.effective_until)
+            )
+            return a < end and (b is None or b > start)
+
+        return hits(e) or hits(before)
 
     def _deadline(self) -> dt.datetime:
         return cal.gate_closure_utc(self.day, self.s.clock.forecast_deadline_local)
@@ -424,6 +563,14 @@ class Replay:
                     for row in rows:
                         f.write(canonical_json(row) + "\n")
         return ReplayResult(records=self.records, trace=self.trace, snapshots=self.snapshots, plans=self.plans)
+
+
+def _value(kept: Plan, cand: Plan, c_deg: float) -> float:
+    """The kept schedule valued on the candidate's forecast prices (same slots), as the solver's objective."""
+    total = 0.0
+    for k, c in zip(kept.slots, cand.slots, strict=True):
+        total += c.price_forecast_eur_mwh * (k.p_dis_mw - k.p_ch_mw) * kept.dt_h - c_deg * k.p_dis_mw * kept.dt_h
+    return total
 
 
 def replay_day(

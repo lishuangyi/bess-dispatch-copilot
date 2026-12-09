@@ -1,6 +1,7 @@
 name: late_forecast
-description: The XGB forecast arrives at D-1 10:45, after the 10:30 forecast deadline.
+description: The XGB forecast arrives at D-1 10:45, after the 10:30 forecast deadline. The naive draft (01) is approved at 10:40; the late XGB forecast goes to the pre-gate exception node, which keeps or re-plans (draft 02 either way, on the new snapshot), approved at 11:00.
 forecast:
   - {at: "D-1 10:45", run_at: "D-1 10:40"}
 approvals:
-  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 10:40", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:00", draft: 2, action: approve, role: trader}

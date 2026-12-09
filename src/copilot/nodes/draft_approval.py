@@ -11,6 +11,7 @@ Every change of state is a new record that names the record it follows (`prior_r
   REFUSE     an approval action that cannot apply: unknown, superseded, expired or already decided draft, a role
              that may not approve, or a plan or snapshot hash that differs from the draft's
   SUPERSEDE  a newer draft replaced this one; its approval, if any, is void
+  WITHDRAW   the pre-gate exception node found the draft no longer valid and no replacement; it leaves the queue
   REMIND     at the reminder deadline the current draft is still pending; escalated to the approver role
   EXPIRE     the DA gate passed with the draft still pending
   FREEZE     at the gate: the approved current draft, re-validated on the gate snapshot, is the day-ahead bid
@@ -41,6 +42,7 @@ from copilot.schemas import (
 
 QUEUE, BLOCK, APPROVE, REJECT, REFUSE = "QUEUE", "BLOCK", "APPROVE", "REJECT", "REFUSE"
 SUPERSEDE, REMIND, EXPIRE, FREEZE, NO_BID = "SUPERSEDE", "REMIND", "EXPIRE", "FREEZE", "NO_BID"
+WITHDRAW = "WITHDRAW"
 GATE_CHOICES = (FREEZE, NO_BID)
 
 SOLVE_REASON = {
@@ -89,7 +91,7 @@ class Draft:
     snapshot_hash: str
     role: Role
     expires_at: dt.datetime
-    status: str = "pending"  # pending | approved | rejected | superseded | expired
+    status: str = "pending"  # pending | approved | rejected | superseded | withdrawn | expired
     decided_record: str | None = None  # the APPROVE / REJECT record
 
 
@@ -262,6 +264,35 @@ def supersede(b: Base, old: Draft, new_draft_id: str) -> DecisionRecord:
     )
 
 
+def withdraw(b: Base, draft: Draft, exception_record: str) -> DecisionRecord:
+    ev = (
+        EvidenceRef(path="log:pre_gate_exception", value=exception_record),
+        EvidenceRef(path="approval_queue.previous_status", value=draft.status),
+    )
+    return b.record(
+        prior_record_id=draft.decided_record or draft.record_id,
+        draft_id=draft.draft_id,
+        choice=WITHDRAW,
+        reason_codes=("PLAN_INVALID",),
+        evidence=ev,
+        explanation=(
+            Claim(
+                text=f"Draft {draft.draft_id} ({draft.status}) is withdrawn: it is no longer valid and no "
+                "replacement could be queued.",
+                evidence=(0, 1),
+            ),
+        ),
+        plan_hash=draft.plan.sha256,
+        approval=Approval(
+            status=ApprovalStatus.WITHDRAWN,
+            role=draft.role,
+            expires_at=draft.expires_at,
+            plan_hash=draft.plan.sha256,
+            snapshot_hash=draft.snapshot_hash,
+        ),
+    )
+
+
 def remind(b: Base, draft: Draft) -> DecisionRecord:
     ev = (
         EvidenceRef(path="approval_queue.current_draft", value=draft.draft_id),
@@ -353,6 +384,7 @@ NO_BID_TEXT = {
     "DRAFT_NOT_APPROVED": "the current draft was not approved in time",
     "DRAFT_REJECTED": "the current draft was rejected",
     "DRAFT_BLOCKED": "no draft could be queued (blocked)",
+    "DRAFT_WITHDRAWN": "the draft was withdrawn as no longer valid, with no replacement",
     "APPROVED_PLAN_INVALID_AT_GATE": "the approved plan failed the validator on the gate snapshot",
 }
 

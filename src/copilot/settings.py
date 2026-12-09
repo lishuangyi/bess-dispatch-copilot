@@ -103,6 +103,22 @@ class ApprovalRules(BaseModel):
     escalation_owner: Literal["operator", "asset_manager", "trader"] = "operator"  # a blocked draft goes to
 
 
+class FormRules(BaseModel):
+    """Which operator policy forms apply as limits. A form with a free-text note never applies by itself."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    limit_roles: tuple[Literal["operator", "asset_manager", "trader"], ...] = ("asset_manager", "operator")
+
+
+class ExceptionRules(BaseModel):
+    """Pre-gate exception node (rules baseline). Lock `min_uplift_eur` on development days only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "pre_gate_exception/1"
+    min_uplift_eur: float = Field(default=25.0, ge=0)  # re-plan a still-valid draft only above this gain
+    escalation_owner: Literal["operator", "asset_manager", "trader"] = "asset_manager"
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -116,6 +132,8 @@ class SiteSettings(BaseModel):
     solver: SolverRules = SolverRules()
     validator: ValidatorRules = ValidatorRules()
     approval: ApprovalRules = ApprovalRules()
+    forms: FormRules = FormRules()
+    exception: ExceptionRules = ExceptionRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:

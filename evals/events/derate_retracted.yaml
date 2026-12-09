@@ -1,0 +1,9 @@
+name: derate_retracted
+description: The 11:10 derate (0.6 MW, 20:00-24:00) is re-planned and approved (draft 02), then retracted at 11:25; the node re-checks the day without the cap and queues draft 03, approved at 11:35.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: 2, action: approve, role: trader}
+  - {at: "D-1 11:35", draft: 3, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 11:10", from: "D 20:00", until: "D+1 00:00", available_mw: 0.6}
+  - {kind: asset_status, at: "D-1 11:25", from: "D 20:00", until: "D+1 00:00", available_mw: 0.6, version: 2, retracted: true}

@@ -1,0 +1,6 @@
+name: derate_commitment
+description: At 11:10 the site EMS derates the battery to 0.6 MW for 16:00-20:00 on D, below the aFRR capacity already committed in that block. No plan can deliver the commitment, so the node holds and escalates and the approved draft is withdrawn; no bid.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 11:10", from: "D 16:00", until: "D 20:00", available_mw: 0.6, reason: "cooling failure"}

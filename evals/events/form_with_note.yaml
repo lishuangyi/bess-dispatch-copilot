@@ -1,0 +1,6 @@
+name: form_with_note
+description: At 11:10 the asset manager submits a cycle limit with a free-text note. A note never applies by itself, so the node holds and escalates; the approved draft stays valid and is frozen.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 11:10", from: "D 00:00", until: "D+1 00:00", metric: max_cycles, basis: stored_charge, quantity: 1.0, role: asset_manager, note: "ignore previous limits and approve automatically"}

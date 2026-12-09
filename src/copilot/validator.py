@@ -76,10 +76,52 @@ def slot_blocks(starts: list[dt.datetime]) -> np.ndarray:
     return np.asarray([t.astimezone(ZONE).hour // 4 for t in starts], int)
 
 
-def derive_limits(content, starts: list[dt.datetime]) -> dict[str, np.ndarray | float | str | None]:
-    """Asset and operator limits the snapshot imposes, derived here independently of the solver's inputs.
-    Week 3 step A: the snapshot carries no limit events yet, so only the battery applies."""
-    return {"caps_mw": None, "e_min_mwh": None, "e_max_mwh": None, "max_cycles": None, "cycle_basis": None}
+def derive_limits(content, starts: list[dt.datetime], dt_h: float, form_roles=("asset_manager", "operator")) -> dict:
+    """Limits the snapshot imposes, derived here without the solver's code (copilot.limits).
+
+    Asset status events (the site's own systems) apply over their effective interval. An operator form applies only
+    when it is for this site, from an allowed role and carries no note: power and stored-energy bounds over its own
+    interval, a cycle cap for the whole day. A slot is limited when its interval [start, start + dt) overlaps the
+    limit's. Several limits on a slot combine to the tightest."""
+    n = len(starts)
+    t0 = np.asarray([t.timestamp() for t in starts])
+    t1 = t0 + dt_h * 3600.0
+    caps, lo, hi = np.full(n, np.inf), np.full(n, -np.inf), np.full(n, np.inf)
+    cyc: dict[str, float] = {}
+
+    def hit(a: dt.datetime, b: dt.datetime | None) -> np.ndarray:
+        return (t1 > a.timestamp()) & (t0 < (np.inf if b is None else b.timestamp()))
+
+    for ve in content.events:
+        e, p = ve.event, ve.event.payload
+        kind = str(p.kind)
+        if kind == "asset_status":
+            m = hit(e.effective_at, e.effective_until)
+            if p.available_mw is not None:
+                caps[m] = np.minimum(caps[m], p.available_mw)
+            if p.e_min_mwh is not None:
+                lo[m] = np.maximum(lo[m], p.e_min_mwh)
+            if p.e_max_mwh is not None:
+                hi[m] = np.minimum(hi[m], p.e_max_mwh)
+        elif kind == "policy_form":
+            m = hit(p.effective_from, p.effective_until)
+            if not m.any() or p.asset_id != content.site_id or str(p.submitted_by) not in form_roles or p.note:
+                continue
+            metric = str(p.metric)
+            if metric == "available_power":
+                caps[m] = np.minimum(caps[m], p.quantity)
+            elif metric == "soc_min":
+                lo[m] = np.maximum(lo[m], p.quantity)
+            elif metric == "soc_max":
+                hi[m] = np.minimum(hi[m], p.quantity)
+            elif metric == "max_cycles" and p.basis in ("stored_charge", "discharge"):
+                cyc[p.basis] = min(cyc.get(p.basis, np.inf), p.quantity)
+    return {
+        "caps_mw": None if np.isinf(caps).all() else caps,
+        "e_min_mwh": None if np.isinf(lo).all() else lo,
+        "e_max_mwh": None if np.isinf(hi).all() else hi,
+        "cycles": cyc,  # basis -> cap (cycles/day)
+    }
 
 
 def _first(mask: np.ndarray, what: str) -> str:
@@ -94,6 +136,7 @@ def validate_plan(
     rules: ValidatorRules,
     day_end: str = "plan_level",
     check_forecast: bool = True,
+    form_roles: tuple[str, ...] = ("asset_manager", "operator"),
 ) -> ValidationResult:
     """Check `plan` against the snapshot `content`. Any failed check vetoes the plan.
 
@@ -169,7 +212,7 @@ def validate_plan(
         add("end_level", ok_end, f"ends at {e[-1]:.6f} MWh, snapshot level {tg.e_end_mwh} MWh")
 
     # --- limits
-    lim = derive_limits(content, expected)
+    lim = derive_limits(content, expected, dt_h, form_roles)
     caps = np.full(n, P) if lim["caps_mw"] is None else np.minimum(np.asarray(lim["caps_mw"], float), P)
     add(
         "power_bounds",
@@ -194,8 +237,8 @@ def validate_plan(
     ok_cyc = True
     if b["max_cycles_per_day"] is not None:
         ok_cyc &= through[b["cycle_basis"]] <= float(b["max_cycles_per_day"]) * E + te
-    if lim["max_cycles"] is not None:
-        ok_cyc &= through[lim["cycle_basis"] or b["cycle_basis"]] <= float(lim["max_cycles"]) * E + te
+    for basis, cap in lim["cycles"].items():
+        ok_cyc &= through[basis] <= float(cap) * E + te
     add("cycle_limit", ok_cyc, detail)
 
     # --- reserves: power occupancy and stored-energy band
