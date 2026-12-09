@@ -1,0 +1,3 @@
+name: no_forecast
+description: The XGB job never delivers a forecast for D.
+forecast: []

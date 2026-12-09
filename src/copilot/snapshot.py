@@ -2,48 +2,63 @@
 
 The replay clock injects `as_of`; nothing here reads the wall clock. Each input is cut at its own release time:
 
-  DA prices      bess MarketData.known_at(as_of, publication): only delivery days published by `as_of` (D-1 13:00
-                 for D under bess's conservative rule). Target-day prices are never in a pre-gate snapshot.
-  XGB forecast   the bess gate forecaster run on exactly that information set (not forecast_day(), which fixes
-                 the cut at 12:00 and attaches realised prices).
-  FCR results    D's six block prices, from the configured release time (nominal D-1 08:30).
-  aFRR results   D's capacity prices per direction and block, from D-1 10:00 (bess planning assumption).
-  commitments    the bess candidate plan's FCR share (frozen at FCR results) and accepted aFRR MW (at aFRR results).
-  events         notices and operator forms whose available_at <= as_of, latest version of each fact.
+  DA prices      bess MarketData.known_at(t, publication): only delivery days published by t (D-1's prices at
+                 D-2 13:00 under bess's conservative rule). Target-day prices are never in a pre-gate snapshot.
+  XGB forecast   visible only once a forecast_issued event for D has been processed; computed by the bess gate
+                 forecaster on the information set at the job's run time (not forecast_day(), which fixes the cut
+                 at 12:00 and attaches realised prices). Injected faults show up as empty slots.
+  naive forecast bess SeasonalNaive (D-7, then D-14, D-21) on the information set at as_of: the fallback.
+  quality        a gate-time backtest over the last published days: both forecasters re-run at each past day's
+                 gate, scored against prices published by as_of. Only aggregates are exposed.
+  FCR results    D's six block prices, from their release (nominal D-1 08:30).
+  aFRR results   D's capacity prices per direction and block, from their release (D-1 10:00).
+  commitments    the bess candidate plan's FCR share (with FCR results) and accepted aFRR MW (with aFRR results).
+  events         notices and operator forms already processed, latest version of each fact.
 
 Only whitelisted fields leave this module: the snapshot types forbid extra fields, so stage-two schedules, SoC
-paths, realised DA prices, cash and activation never enter a pre-gate view.
+paths, realised DA prices of D, cash and activation never enter a pre-gate view.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal, Protocol
 
 import numpy as np
 import polars as pl
 from bess.core import calendar as cal
+from bess.forecasting.naive import SeasonalNaive
 from bess.input.fcr import block_of_steps
 from bess.input.prices import MarketData, PriceSeries, last_published_day
 from pydantic import Field
 
 from copilot.events import EventStore
 from copilot.hashing import sha256_frame, sha256_obj
-from copilot.schemas import Event, Frozen, InputRef, SnapshotManifest, UtcDatetime
-from copilot.settings import Release
+from copilot.schemas import (
+    Event,
+    EventKind,
+    ForecastIssuedPayload,
+    Frozen,
+    InputRef,
+    SnapshotManifest,
+    UtcDatetime,
+)
+from copilot.settings import ReadinessRules, Release
 
 N_BLOCKS = 6
 PLAN_COLUMNS = ("day", "q", "fcr_share", "afrr_pos_mw", "afrr_neg_mw")
 FCR_COLUMNS = ("day", "block", "price_eur_mw")
 AFRR_COLUMNS = ("day", "direction", "block", "min", "avg", "marginal")
+NAIVE_ID = "seasonal_naive_d7"
+SHOWN_EVENT_KINDS = (EventKind.OUTAGE_NOTICE, EventKind.POLICY_FORM)
 
 
 class LookAheadError(RuntimeError):
-    """An input carried information from after `as_of`."""
+    """An input carried information from after the instant it was meant for."""
 
 
 class Stage(StrEnum):
@@ -61,12 +76,15 @@ class Sources:
     """Full inputs, before any cut. `market` holds every cached price; the snapshot decides what is visible."""
 
     market: MarketData
-    make_forecaster: Callable[[], Forecaster]  # a fresh instance per snapshot: wrappers may cache fitted state
+    make_forecaster: Callable[[], Forecaster]  # a fresh instance per use: wrappers may cache fitted state
     forecaster_id: str
     qh_start: dt.date
     fcr: pl.DataFrame  # FCR_COLUMNS, first tender, complete days
     afrr: pl.DataFrame  # AFRR_COLUMNS
     plan: pl.DataFrame  # PLAN_COLUMNS of the candidate plan
+    training_cutoff: Callable[[dt.date], dt.date | None] = lambda day: None  # last training day of D's model
+    make_naive: Callable[[], Forecaster] = SeasonalNaive
+    cache: dict = field(default_factory=dict, compare=False, repr=False)
 
 
 # --------------------------------------------------------------------------- release rules
@@ -106,17 +124,31 @@ class ReleaseRules:
 
 class ForecastRow(Frozen):
     delivery_start_utc: UtcDatetime
-    forecast_eur_mwh: float
+    forecast_eur_mwh: float | None  # None: the slot is missing
 
 
 class ForecastView(Frozen):
-    status: Literal["ok", "unavailable"]
+    status: Literal["not_issued", "ok", "unavailable"]
     reason: str | None = None
-    resolution: Literal["hour", "quarterhour"]
     model_id: str
-    last_published_day: dt.date
-    info_cutoff_utc: UtcDatetime  # end of the last published delivery day
+    resolution: Literal["hour", "quarterhour"]
+    expected_slots: int
+    issued_at: UtcDatetime | None = None  # when the forecast became available (None for the naive fallback)
+    info_at: UtcDatetime | None = None  # information instant the forecast was computed at
+    last_published_day: dt.date | None = None  # latest DA day in its information set
+    prev_day_complete: bool | None = None  # D-1 prices complete in its information set
     rows: tuple[ForecastRow, ...] = ()
+
+
+class ForecastQuality(Frozen):
+    """Gate-time backtest: both forecasters re-run at each past day's gate and scored on published prices.
+    Daily MAEs are averaged so that 23- and 25-hour days weigh the same as others."""
+
+    status: Literal["ok", "insufficient_history"]
+    window_days: int
+    scored_days: tuple[dt.date, ...] = ()
+    mae_xgb_eur_mwh: float | None = None
+    mae_naive_eur_mwh: float | None = None
 
 
 class FcrBlock(Frozen):
@@ -135,7 +167,7 @@ class AfrrBlock(Frozen):
 class ReserveResults(Frozen):
     market: Literal["fcr", "afrr"]
     status: Literal["pending", "released", "missing"]
-    release_at: UtcDatetime
+    released_at: UtcDatetime | None = None
     fcr: tuple[FcrBlock, ...] = ()
     afrr: tuple[AfrrBlock, ...] = ()
 
@@ -158,6 +190,8 @@ class SnapshotContent(Frozen):
     as_of: UtcDatetime
     stage: Stage
     forecast: ForecastView
+    naive: ForecastView
+    quality: ForecastQuality
     fcr_results: ReserveResults
     afrr_results: ReserveResults
     commitments: tuple[BlockCommitment, ...]
@@ -173,7 +207,7 @@ class Snapshot(Frozen):
         return self.manifest.content_sha256
 
 
-# --------------------------------------------------------------------------- builders
+# --------------------------------------------------------------------------- information sets
 
 
 def _series_sha(s: PriceSeries) -> str:
@@ -184,48 +218,141 @@ def _series_sha(s: PriceSeries) -> str:
     return h.hexdigest()
 
 
-def info_at(market: MarketData, as_of: dt.datetime, publication_local: str) -> MarketData:
-    """bess's information set at `as_of`, with an independent check that nothing later slipped in."""
-    info = market.known_at(as_of, publication_local)
-    last_day = last_published_day(as_of, publication_local)
-    if cal.publication_utc(last_day, publication_local) > as_of:
-        raise LookAheadError(f"day {last_day} is not published at {as_of}")
+def info_at(market: MarketData, t: dt.datetime, publication_local: str) -> MarketData:
+    """bess's information set at `t`, with an independent check that nothing later slipped in."""
+    info = market.known_at(t, publication_local)
+    last_day = last_published_day(t, publication_local)
+    if cal.publication_utc(last_day, publication_local) > t:
+        raise LookAheadError(f"day {last_day} is not published at {t}")
     latest = info.latest_timestamp()
     if latest is not None and latest >= cal.day_end_utc(last_day):
         raise LookAheadError(f"information set reaches {latest}, after the last published day {last_day}")
     return info
 
 
-def forecast_view(
-    src: Sources, day: dt.date, as_of: dt.datetime, publication_local: str
-) -> tuple[ForecastView, InputRef]:
-    info = info_at(src.market, as_of, publication_local)
-    last_day = last_published_day(as_of, publication_local)
-    cutoff = cal.day_end_utc(last_day)
-    res = "quarterhour" if day >= src.qh_start else "hour"
-    ref = InputRef(
-        name="da_prices",
-        cutoff_utc=cutoff,
-        sha256=sha256_obj([_series_sha(info.hour), _series_sha(info.quarterhour)]),
-        detail={"publication_local": publication_local, "last_published_day": str(last_day)},
-    )
-    base = dict(resolution=res, model_id=src.forecaster_id, last_published_day=last_day, info_cutoff_utc=cutoff)
-    if cutoff > cal.day_start_utc(day):
-        raise LookAheadError(f"prices of {day} are already published at {as_of}; this is not a pre-gate instant")
+def resolution_of(day: dt.date, qh_start: dt.date) -> str:
+    return "quarterhour" if day >= qh_start else "hour"
+
+
+def _run(fc: Forecaster, day: dt.date, info: MarketData, res: str) -> tuple[np.ndarray | None, str | None]:
     try:
-        yhat = np.asarray(src.make_forecaster().predict(day, info, res), dtype=float)
-    except RuntimeError as e:  # missing lag days or no fold for the decision year: never filled in
-        return ForecastView(status="unavailable", reason=str(e)[:300], **base), ref
+        y = np.asarray(fc.predict(day, info, res), dtype=float)
+    except RuntimeError as e:  # missing lag days or no fold for the year: never filled in
+        return None, str(e)[:300]
+    if len(y) != cal.expected_steps(day, cal.RESOLUTION_HOURS[res]):
+        return None, f"forecast has {len(y)} slots"
+    return y, None
+
+
+def _rows(day: dt.date, res: str, y: np.ndarray, null_slots=()) -> tuple[ForecastRow, ...]:
     ts = cal.day_index(day, cal.RESOLUTION_HOURS[res]).astype("int64")
-    if len(yhat) != len(ts) or not np.all(np.isfinite(yhat)):
-        return ForecastView(
-            status="unavailable", reason="forecast has the wrong length or non-finite values", **base
-        ), ref
-    rows = tuple(
-        ForecastRow(delivery_start_utc=cal.from_ms(int(t)), forecast_eur_mwh=float(v))
-        for t, v in zip(ts, yhat, strict=True)
+    if len(set(ts.tolist())) != len(ts):
+        raise ValueError(f"duplicate delivery slots for {day}")
+    drop = set(null_slots)
+    return tuple(
+        ForecastRow(
+            delivery_start_utc=cal.from_ms(int(t)),
+            forecast_eur_mwh=None if (k in drop or not np.isfinite(v)) else float(v),
+        )
+        for k, (t, v) in enumerate(zip(ts, y, strict=True))
     )
-    return ForecastView(status="ok", rows=rows, **base), ref
+
+
+def _check_training(src: Sources, day: dt.date) -> None:
+    cutoff = src.training_cutoff(day)
+    if cutoff is not None and cutoff >= day:
+        raise LookAheadError(f"the forecaster for {day} was trained on data up to {cutoff}")
+
+
+def forecast_view(
+    src: Sources, day: dt.date, issue: Event | None, publication_local: str
+) -> tuple[ForecastView, InputRef]:
+    res = resolution_of(day, src.qh_start)
+    n = cal.expected_steps(day, cal.RESOLUTION_HOURS[res])
+    base = dict(model_id=src.forecaster_id, resolution=res, expected_slots=n)
+    if issue is None:
+        return ForecastView(status="not_issued", **base), InputRef(name="xgb_forecast")
+    p = issue.payload
+    assert isinstance(p, ForecastIssuedPayload)
+    info = info_at(src.market, p.run_at, publication_local)
+    last_day = last_published_day(p.run_at, publication_local)
+    if cal.day_end_utc(last_day) > cal.day_start_utc(day):
+        raise LookAheadError(f"prices of {day} were published before the forecast job ran")
+    _check_training(src, day)
+    meta = dict(
+        issued_at=issue.available_at,
+        info_at=p.run_at,
+        last_published_day=last_day,
+        prev_day_complete=bool(info.series(res).is_complete(day - dt.timedelta(days=1))),
+    )
+    ref = InputRef(
+        name="xgb_forecast",
+        cutoff_utc=cal.day_end_utc(last_day),
+        released_at=issue.available_at,
+        sha256=sha256_obj([_series_sha(info.hour), _series_sha(info.quarterhour)]),
+        detail={"event_id": issue.event_id},
+    )
+    y, err = _run(src.make_forecaster(), day, info, res)
+    if y is None:
+        return ForecastView(status="unavailable", reason=err, **base, **meta), ref
+    return ForecastView(status="ok", rows=_rows(day, res, y, p.null_slots), **base, **meta), ref
+
+
+def naive_view(src: Sources, day: dt.date, info: MarketData, as_of: dt.datetime, publication_local: str):
+    res = resolution_of(day, src.qh_start)
+    n = cal.expected_steps(day, cal.RESOLUTION_HOURS[res])
+    meta = dict(
+        model_id=NAIVE_ID,
+        resolution=res,
+        expected_slots=n,
+        info_at=as_of,
+        last_published_day=last_published_day(as_of, publication_local),
+        prev_day_complete=bool(info.series(res).is_complete(day - dt.timedelta(days=1))),
+    )
+    y, err = _run(src.make_naive(), day, info, res)
+    if y is None:
+        return ForecastView(status="unavailable", reason=err, **meta)
+    return ForecastView(status="ok", rows=_rows(day, res, y), **meta)
+
+
+def _daily_errors(src: Sources, x: dt.date, rules: ReleaseRules, info_now: MarketData) -> tuple[float, float] | None:
+    """MAE of XGB and naive on past day `x`, both forecast at x's gate; None if x cannot be scored."""
+    key = ("daily_err", src.forecaster_id, x)
+    if key not in src.cache:
+        res = resolution_of(x, src.qh_start)
+        series = info_now.series(res)
+        out = None
+        if series.is_complete(x) and (src.training_cutoff(x) or dt.date.min) < x:
+            info_x = info_at(src.market, rules.da_gate(x), rules.release.da_publication_local)
+            yx, _ = _run(src.make_forecaster(), x, info_x, res)
+            yn, _ = _run(src.make_naive(), x, info_x, res)
+            real = series.day_prices(x)
+            if yx is not None and yn is not None and np.all(np.isfinite(yx)) and np.all(np.isfinite(yn)):
+                out = (float(np.mean(np.abs(yx - real))), float(np.mean(np.abs(yn - real))))
+        src.cache[key] = out
+    return src.cache[key]
+
+
+def quality_view(
+    src: Sources, day: dt.date, as_of: dt.datetime, info: MarketData, rules: ReleaseRules, rr: ReadinessRules
+) -> tuple[ForecastQuality, InputRef]:
+    pub = rules.release.da_publication_local
+    window = [day - dt.timedelta(days=k) for k in range(rr.window_days, 0, -1)]
+    published = [x for x in window if cal.publication_utc(x, pub) <= as_of]  # realised prices known at as_of
+    scored = {x: e for x in published if (e := _daily_errors(src, x, rules, info)) is not None}
+    ref = InputRef(name="forecast_quality", detail={"scored_days": [str(x) for x in scored]})
+    if len(scored) < rr.min_valid_days:
+        return ForecastQuality(
+            status="insufficient_history", window_days=rr.window_days, scored_days=tuple(scored)
+        ), ref
+    mx = float(np.mean([e[0] for e in scored.values()]))
+    mn = float(np.mean([e[1] for e in scored.values()]))
+    return ForecastQuality(
+        status="ok", window_days=rr.window_days, scored_days=tuple(scored), mae_xgb_eur_mwh=mx, mae_naive_eur_mwh=mn
+    ), ref
+
+
+# --------------------------------------------------------------------------- reserves and commitments
 
 
 def _project(df: pl.DataFrame, cols: tuple[str, ...], name: str) -> pl.DataFrame:
@@ -235,48 +362,47 @@ def _project(df: pl.DataFrame, cols: tuple[str, ...], name: str) -> pl.DataFrame
     return df.select(cols)
 
 
-def fcr_view(src: Sources, day: dt.date, as_of: dt.datetime, rules: ReleaseRules) -> tuple[ReserveResults, InputRef]:
-    at = rules.fcr_results(day)
+def fcr_view(src: Sources, day: dt.date, released: dt.datetime | None) -> tuple[ReserveResults, InputRef]:
+    if released is None:
+        return ReserveResults(market="fcr", status="pending"), InputRef(name="fcr_results")
     rows = _project(src.fcr, FCR_COLUMNS, "fcr").filter(pl.col("day") == day).sort("block")
-    if as_of < at:
-        return ReserveResults(market="fcr", status="pending", release_at=at), InputRef(
-            name="fcr_results", released_at=None
-        )
-    ref = InputRef(name="fcr_results", released_at=at, sha256=sha256_frame(rows))
+    ref = InputRef(name="fcr_results", released_at=released, sha256=sha256_frame(rows))
     if rows.height != N_BLOCKS or rows["price_eur_mw"].null_count():
-        return ReserveResults(market="fcr", status="missing", release_at=at), ref
+        return ReserveResults(market="fcr", status="missing", released_at=released), ref
     blocks = tuple(
         FcrBlock(block=int(b), price_eur_mw=float(p)) for b, p in rows.select("block", "price_eur_mw").rows()
     )
-    return ReserveResults(market="fcr", status="released", release_at=at, fcr=blocks), ref
+    return ReserveResults(market="fcr", status="released", released_at=released, fcr=blocks), ref
 
 
-def afrr_view(src: Sources, day: dt.date, as_of: dt.datetime, rules: ReleaseRules) -> tuple[ReserveResults, InputRef]:
-    at = rules.afrr_results(day)
+def afrr_view(src: Sources, day: dt.date, released: dt.datetime | None) -> tuple[ReserveResults, InputRef]:
+    if released is None:
+        return ReserveResults(market="afrr", status="pending"), InputRef(name="afrr_results")
     rows = _project(src.afrr, AFRR_COLUMNS, "afrr").filter(pl.col("day") == day).sort("direction", "block")
-    if as_of < at:
-        return ReserveResults(market="afrr", status="pending", release_at=at), InputRef(name="afrr_results")
-    ref = InputRef(name="afrr_results", released_at=at, sha256=sha256_frame(rows))
+    ref = InputRef(name="afrr_results", released_at=released, sha256=sha256_frame(rows))
     if rows.height != 2 * N_BLOCKS:
-        return ReserveResults(market="afrr", status="missing", release_at=at), ref
+        return ReserveResults(market="afrr", status="missing", released_at=released), ref
     blocks = tuple(
         AfrrBlock(
-            block=int(b), direction=d, min_eur_mw_h=float(mn), avg_eur_mw_h=float(av), marginal_eur_mw_h=float(mg)
+            block=int(b),
+            direction=d,
+            min_eur_mw_h=float(mn),
+            avg_eur_mw_h=float(av),
+            marginal_eur_mw_h=float(mg),
         )
         for _, d, b, mn, av, mg in rows.rows()
     )
-    return ReserveResults(market="afrr", status="released", release_at=at, afrr=blocks), ref
+    return ReserveResults(market="afrr", status="released", released_at=released, afrr=blocks), ref
 
 
 def commitments_view(
-    src: Sources, day: dt.date, as_of: dt.datetime, rules: ReleaseRules
+    src: Sources, day: dt.date, show_fcr: bool, show_afrr: bool
 ) -> tuple[tuple[BlockCommitment, ...], InputRef]:
-    """Per-block commitments of the candidate plan, each revealed when the result that fixes it is released."""
-    plan = _project(src.plan, PLAN_COLUMNS, "plan").filter(pl.col("day") == day).sort("q")
-    blocks = block_of_steps(day, 0.25)
-    show_fcr, show_afrr = as_of >= rules.fcr_results(day), as_of >= rules.afrr_results(day)
+    """Per-block commitments of the candidate plan, each revealed with the result that fixes it."""
     if not (show_fcr or show_afrr):
         return tuple(BlockCommitment(block=b) for b in range(N_BLOCKS)), InputRef(name="plan_commitments")
+    plan = _project(src.plan, PLAN_COLUMNS, "plan").filter(pl.col("day") == day).sort("q")
+    blocks = block_of_steps(day, 0.25)
     if plan.height != len(blocks) or plan["q"].to_list() != list(range(len(blocks))):
         raise ValueError(f"plan for {day} has {plan.height} quarter hours, expected {len(blocks)}")
     plan = plan.with_columns(pl.Series("block", blocks))
@@ -304,6 +430,19 @@ def commitments_view(
     return out, ref
 
 
+# --------------------------------------------------------------------------- builder
+
+
+def forecast_issue(events: EventStore, as_of: dt.datetime, day: dt.date) -> Event | None:
+    """The latest processed forecast_issued event for `day`, if any."""
+    found = [
+        e
+        for e in events.visible(as_of)
+        if e.kind == EventKind.FORECAST_ISSUED and e.payload.delivery_day == day  # type: ignore[union-attr]
+    ]
+    return found[-1] if found else None
+
+
 def build_snapshot(
     *,
     site_id: str,
@@ -314,31 +453,59 @@ def build_snapshot(
     events: EventStore,
     bess_commit: str,
     settings_sha256: str,
+    readiness: ReadinessRules | None = None,
+    releases: Mapping[str, dt.datetime | None] | None = None,
 ) -> Snapshot:
-    """The agent's view of delivery day `day` at `as_of` (an instant at or before the DA gate of `day`)."""
+    """The agent's view of delivery day `day` at `as_of` (an instant at or before the DA gate of `day`).
+
+    `events` must hold only events already processed at `as_of` (the replay passes its processed prefix).
+    `releases` gives the release instants of the FCR and aFRR results as the replay processed them (None: not
+    released); without it, the configured release times apply."""
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     as_of = as_of.astimezone(dt.UTC)
     day = cal.to_date(day)
     rules = ReleaseRules(release)
+    rr = readiness or ReadinessRules()
     stage = rules.stage(day, as_of)
-    fc, fc_ref = forecast_view(src, day, as_of, release.da_publication_local)
-    fcr, fcr_ref = fcr_view(src, day, as_of, rules)
-    afrr, afrr_ref = afrr_view(src, day, as_of, rules)
-    com, com_ref = commitments_view(src, day, as_of, rules)
+    pub = release.da_publication_local
+    if releases is None:
+        releases = {
+            m: (t if as_of >= t else None)
+            for m, t in (("fcr", rules.fcr_results(day)), ("afrr", rules.afrr_results(day)))
+        }
+    for m, t in releases.items():
+        if t is not None and t > as_of:
+            raise LookAheadError(f"{m} results released at {t}, after {as_of}")
+    info = info_at(src.market, as_of, pub)
+    fc, fc_ref = forecast_view(src, day, forecast_issue(events, as_of, day), pub)
+    naive = naive_view(src, day, info, as_of, pub)
+    quality, q_ref = quality_view(src, day, as_of, info, rules, rr)
+    fcr, fcr_ref = fcr_view(src, day, releases.get("fcr"))
+    afrr, afrr_ref = afrr_view(src, day, releases.get("afrr"))
+    com, com_ref = commitments_view(src, day, releases.get("fcr") is not None, releases.get("afrr") is not None)
     vis = events.overlapping(as_of, cal.day_start_utc(day), cal.day_end_utc(day), asset_id=site_id)
+    shown = [e for e in vis if e.kind in SHOWN_EVENT_KINDS]
     content = SnapshotContent(
         site_id=site_id,
         delivery_day=day,
         as_of=as_of,
         stage=stage,
         forecast=fc,
+        naive=naive,
+        quality=quality,
         fcr_results=fcr,
         afrr_results=afrr,
         commitments=com,
-        events=tuple(VisibleEvent(event_id=e.event_id, event=e) for e in vis),
+        events=tuple(VisibleEvent(event_id=e.event_id, event=e) for e in shown),
     )
-    fc_model = InputRef(name="forecaster", detail={"model_id": src.forecaster_id})
+    da_ref = InputRef(
+        name="da_prices",
+        cutoff_utc=cal.day_end_utc(last_published_day(as_of, pub)),
+        sha256=sha256_obj([_series_sha(info.hour), _series_sha(info.quarterhour)]),
+        detail={"publication_local": pub},
+    )
+    models = InputRef(name="forecasters", detail={"xgb": src.forecaster_id, "naive": NAIVE_ID, "rules": rr.version})
     manifest = SnapshotManifest(
         site_id=site_id,
         delivery_day=day,
@@ -346,7 +513,7 @@ def build_snapshot(
         stage=stage.value,
         bess_commit=bess_commit,
         settings_sha256=settings_sha256,
-        inputs=(fc_ref, fc_model, fcr_ref, afrr_ref, com_ref),
+        inputs=(da_ref, fc_ref, models, q_ref, fcr_ref, afrr_ref, com_ref),
         events=tuple(e.event_id for e in vis),
         content_sha256=sha256_obj(content),
     )

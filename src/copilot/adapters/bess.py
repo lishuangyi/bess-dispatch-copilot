@@ -8,6 +8,7 @@ configs/bess/, and every file path is passed explicitly.
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 import polars as pl
@@ -48,6 +49,10 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
     def make_forecaster():
         return gate_forecaster(profile, base, qh_start)
 
+    def training_cutoff(day):
+        fold = base.fold_days.get(day.year)  # the fold a decision for `day` uses (bess predicts with D's year)
+        return dt.date.fromisoformat(fold[1]) if fold else None
+
     fc_id = f"xgb_forward_fold:{sha256_file(model_file)[:16]}+{profile.get('forecast_shape', 'ffill')}"
     fcr = FCRPrices.load(artifact_path(a.fcr_results, root)).df.select(FCR_COLUMNS)
     afrr = pl.read_parquet(artifact_path(a.afrr_results, root), columns=list(AFRR_COLUMNS))
@@ -60,4 +65,5 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
         fcr=fcr,
         afrr=afrr,
         plan=plan,
+        training_cutoff=training_cutoff,
     )

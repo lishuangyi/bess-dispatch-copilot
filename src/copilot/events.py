@@ -37,6 +37,13 @@ class EventStore:
         self._by_id[e.event_id] = e
         return True
 
+    def versions(self, fact_key: tuple[str, str]) -> list[Event]:
+        """Every stored version of one fact, retracted or not, oldest version first."""
+        return sorted((e for e in self._by_id.values() if e.fact_key == fact_key), key=lambda e: e.version)
+
+    def all(self) -> list[Event]:
+        return list(self._by_id.values())
+
     def __len__(self) -> int:
         return len(self._by_id)
 

@@ -6,6 +6,7 @@ import os
 import numpy as np
 import pytest
 from bess.core import calendar as cal
+from synthetic import issue_event
 
 from copilot.events import EventStore
 from copilot.settings import ARTIFACT_ENV, SiteSettings
@@ -36,7 +37,7 @@ def snap(env, day, hhmm):
         as_of=as_of,
         src=src,
         release=s.release,
-        events=EventStore(),
+        events=EventStore([issue_event(day, as_of)]),  # the forecast job runs and issues at as_of
         bess_commit=s.bess_commit,
         settings_sha256=sh,
     )
@@ -58,3 +59,16 @@ def test_commitments_of_a_replay_day(env):
     for b in c.commitments:
         assert 0 <= b.fcr_share <= 1 and b.afrr_pos_mw >= 0 and b.afrr_neg_mw >= 0
         assert b.fcr_share + b.afrr_pos_mw <= 1.0 + 1e-9 and b.fcr_share + b.afrr_neg_mw <= 1.0 + 1e-9
+
+
+def test_replay_of_a_normal_day_on_real_data(env):
+    from copilot.replay import replay_day
+    from copilot.scenario import Scenario
+
+    s, src, sh = env
+    day = dt.date(2026, 3, 10)
+    res = replay_day(day, s, src, Scenario(name="normal").build_events(day, s.release), sh)
+    assert res.choices() == [("forecast_readiness", "use_xgb"), ("draft_approval", "NO_BID")]
+    q = res.snapshots[res.records[0].snapshot_hash].content.quality
+    assert q.status == "ok" and len(q.scored_days) == 14
+    assert src.training_cutoff(day) == dt.date(2025, 12, 31)

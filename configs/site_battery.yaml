@@ -21,3 +21,16 @@ release:
   fcr_results_local: "08:30"             # nominal; the cached tender timestamps are not reliable (docs/as_of.md)
   afrr_gate_local: "09:00"
   afrr_results_local: "10:00"            # bess planning assumption; no timestamp in the published results
+
+# Deadlines the replay clock fires on D-1 (local time).
+clock:
+  forecast_deadline_local: "10:30"       # no usable forecast decision yet -> decide with what is there
+  approval_reminder_local: "11:45"       # week 3: unapproved drafts
+  escalation_respond_by_local: "11:30"   # latest answer time asked of a human on an escalation
+
+# Forecast-readiness rules (rules baseline). Thresholds are tuned on development days only.
+readiness:
+  version: forecast_readiness/1
+  window_days: 14                        # rolling gate-time backtest window, published days before D
+  min_valid_days: 7                      # fewer scored days -> the error check is not evaluable
+  max_mae_ratio: 1.10                    # XGB fails if its rolling MAE exceeds 1.10 x the seasonal-naive MAE

@@ -1,0 +1,4 @@
+name: incomplete_forecast
+description: The XGB forecast is issued at D-1 07:45 with four empty slots (an injected fault).
+forecast:
+  - {at: "D-1 07:45", run_at: "D-1 07:40", null_slots: [40, 41, 42, 43]}

@@ -47,8 +47,9 @@ class LagForecaster:
     """Stand-in for the XGB gate forecaster: the D-1 hourly profile, with bess's own look-ahead guard and a hard
     failure when a lag day is missing (as the real forecaster does)."""
 
-    def __init__(self):
+    def __init__(self, bias: float = 0.0, horizon: int = 1):
         self.calls: list[tuple[dt.date, dt.datetime | None]] = []
+        self.bias, self.horizon = bias, horizon  # horizon 2: also forecasts from D-2 (as XGB's second model)
 
     def predict(self, day, info: MarketData, resolution: str) -> np.ndarray:
         from bess.forecasting.base import check_information
@@ -56,13 +57,15 @@ class LagForecaster:
         check_information(day, info)
         self.calls.append((day, info.latest_timestamp()))
         prev = day - dt.timedelta(days=1)
+        if not info.hour.is_complete(prev) and self.horizon >= 2:
+            prev = day - dt.timedelta(days=2)
         if not info.hour.is_complete(prev):
             raise RuntimeError(f"lag day {prev} incomplete")
         hourly = info.hour.day_prices(prev)
         n = cal.expected_steps(day, cal.RESOLUTION_HOURS[resolution])
         per = 1 if resolution == "hour" else 4
         vals = np.repeat(hourly, per)
-        return np.resize(vals, n)
+        return np.resize(vals, n) + self.bias
 
 
 def reserve_frames(days) -> tuple[pl.DataFrame, pl.DataFrame]:
@@ -113,6 +116,7 @@ def sources(
     market_data: MarketData | None = None,
     forecaster=None,
     plan: pl.DataFrame | None = None,
+    **kw,
 ) -> Sources:
     fcr, afrr = reserve_frames(days)
     fc = forecaster or LagForecaster()
@@ -124,6 +128,21 @@ def sources(
         fcr=fcr,
         afrr=afrr,
         plan=plan if plan is not None else plan_frame(days),
+        **kw,
+    )
+
+
+def issue_event(day: dt.date, at: dt.datetime, run_at: dt.datetime | None = None, version: int = 1, **kw):
+    from copilot.schemas import Event, ForecastIssuedPayload
+
+    return Event(
+        source="forecast_job",
+        dedupe_key=f"xgb-{day}",
+        version=version,
+        available_at=at,
+        effective_at=cal.day_start_utc(day),
+        effective_until=cal.day_end_utc(day),
+        payload=ForecastIssuedPayload(delivery_day=day, run_at=run_at or at, **kw),
     )
 
 

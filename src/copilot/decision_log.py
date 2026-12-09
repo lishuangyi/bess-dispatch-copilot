@@ -15,8 +15,13 @@ class LogIntegrityError(RuntimeError):
     pass
 
 
+def _digest(stored: dict) -> str:
+    """Hash of a record exactly as written (minus its own hash), so a later schema default cannot change it."""
+    return sha256_obj({k: v for k, v in stored.items() if k != "record_hash"})
+
+
 def record_digest(r: DecisionRecord) -> str:
-    return sha256_obj(r.model_dump(mode="json", exclude={"record_hash"}))
+    return _digest(r.model_dump(mode="json"))
 
 
 class DecisionLog:
@@ -57,11 +62,12 @@ class DecisionLog:
             return
         with open(self.path, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
-                r = DecisionRecord.model_validate(json.loads(line))
+                raw = json.loads(line)
+                if raw.get("record_hash") != _digest(raw):
+                    raise LogIntegrityError(f"line {n}: record {raw.get('record_id')} was modified")
+                r = DecisionRecord.model_validate(raw)
                 if r.prev_record_hash != prev:
                     raise LogIntegrityError(f"line {n}: chain broken (a record was removed or reordered)")
-                if r.record_hash != record_digest(r):
-                    raise LogIntegrityError(f"line {n}: record {r.record_id} was modified")
                 if r.record_id in seen:
                     raise LogIntegrityError(f"line {n}: duplicate record {r.record_id}")
                 seen.add(r.record_id)

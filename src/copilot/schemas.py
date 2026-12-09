@@ -35,13 +35,21 @@ class Frozen(BaseModel):
 
 class EventKind(StrEnum):
     MARKET_RESULT = "market_result"
+    FORECAST_ISSUED = "forecast_issued"
     OUTAGE_NOTICE = "outage_notice"
     POLICY_FORM = "policy_form"
 
 
-# Fixed processing order of events that become available at the same instant: market facts first, then notices,
-# then operator input (an operator reacting to a notice is processed after it).
-EVENT_PRECEDENCE = {EventKind.MARKET_RESULT: 0, EventKind.OUTAGE_NOTICE: 1, EventKind.POLICY_FORM: 2}
+# Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
+# first, so a fact arriving exactly at a deadline is late for it. Then market facts, forecasts, notices, and
+# operator input last (an operator reacting to a notice is processed after it).
+CLOCK_PRECEDENCE = -1
+EVENT_PRECEDENCE = {
+    EventKind.MARKET_RESULT: 0,
+    EventKind.FORECAST_ISSUED: 1,
+    EventKind.OUTAGE_NOTICE: 2,
+    EventKind.POLICY_FORM: 3,
+}
 
 
 class OutageNoticePayload(Frozen):
@@ -60,6 +68,18 @@ class MarketResultPayload(Frozen):
     market: Literal["fcr", "afrr", "da"]
     delivery_day: dt.date
     data: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ForecastIssuedPayload(Frozen):
+    """A price-forecast job finished. `run_at` is the information instant the job used (at or before the event's
+    available_at). `null_slots` is a fault injected by a stress scenario: those slots come out empty. Nodes never see
+    this payload; they see the resulting forecast in the snapshot."""
+
+    kind: Literal[EventKind.FORECAST_ISSUED] = EventKind.FORECAST_ISSUED
+    delivery_day: dt.date
+    model: Literal["xgb"] = "xgb"
+    run_at: UtcDatetime
+    null_slots: tuple[Annotated[int, Field(ge=0)], ...] = ()
 
 
 class Metric(StrEnum):
@@ -107,7 +127,9 @@ class PolicyForm(Frozen):
         return self
 
 
-EventPayload = Annotated[OutageNoticePayload | MarketResultPayload | PolicyForm, Field(discriminator="kind")]
+EventPayload = Annotated[
+    OutageNoticePayload | MarketResultPayload | ForecastIssuedPayload | PolicyForm, Field(discriminator="kind")
+]
 
 
 class Event(Frozen):
@@ -142,6 +164,8 @@ class Event(Frozen):
     def _check(self) -> Event:
         if self.effective_until is not None and self.effective_until <= self.effective_at:
             raise ValueError("effective_until must be after effective_at")
+        if isinstance(self.payload, ForecastIssuedPayload) and self.payload.run_at > self.available_at:
+            raise ValueError("a forecast cannot be issued before the job ran")
         return self
 
 
@@ -192,6 +216,14 @@ class Claim(Frozen):
     evidence: tuple[int, ...] = ()
 
 
+class Escalation(Frozen):
+    """What a human must supply: the missing fields, who supplies them and by when."""
+
+    fields: tuple[str, ...] = Field(min_length=1)
+    owner: Role
+    respond_by: UtcDatetime
+
+
 class Approval(Frozen):
     status: ApprovalStatus
     role: Role | None = None
@@ -232,7 +264,7 @@ class DecisionRecord(Frozen):
     options: tuple[OptionEvaluated, ...] = ()
     choice: str = Field(min_length=1, max_length=64)
     reason_codes: tuple[Id, ...] = ()
-    missing_fields: tuple[str, ...] = ()
+    escalation: Escalation | None = None
     evidence: tuple[EvidenceRef, ...] = ()
     explanation: tuple[Claim, ...] = ()
     snapshot_hash: Sha256

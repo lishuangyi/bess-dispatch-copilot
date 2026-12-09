@@ -36,6 +36,25 @@ class Release(BaseModel):
     afrr_results_local: str = "10:00"
 
 
+class Clock(BaseModel):
+    """Deadlines the replay clock fires on D-1 (local time); a missing fact produces no event, so these do."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    forecast_deadline_local: str = "10:30"
+    approval_reminder_local: str = "11:45"
+    escalation_respond_by_local: str = "11:30"
+
+
+class ReadinessRules(BaseModel):
+    """Forecast-readiness thresholds. Lock them on development days only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "forecast_readiness/1"
+    window_days: int = Field(default=14, ge=1)
+    min_valid_days: int = Field(default=7, ge=1)
+    max_mae_ratio: float = Field(default=1.10, gt=0)  # XGB rolling MAE / seasonal-naive rolling MAE
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -44,6 +63,8 @@ class SiteSettings(BaseModel):
     bess_commit: str = Field(pattern=r"^[0-9a-f]{40}$")
     artifacts: Artifacts
     release: Release
+    clock: Clock = Clock()
+    readiness: ReadinessRules = ReadinessRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:

@@ -18,7 +18,19 @@ The week-1 foundations are in place:
 
 For what is visible when, see [docs/as_of.md](docs/as_of.md).
 
-The replay loop, the decision nodes, the local model and the evaluation have not been built yet.
+## Status: week 2
+
+Week 2 adds:
+
+- a deterministic replay of one delivery day, driven by a clock with deadlines and by scripted events, with the
+  day frozen at the day-ahead gate;
+- the forecast-readiness node, a rules baseline: use the XGB forecast, fall back to seasonal naive, or hold and
+  escalate.
+
+See [docs/replay.md](docs/replay.md).
+
+The solver, the validator, approvals, the other nodes, the local models and the evaluation have not been built
+yet.
 
 ## Setup
 
@@ -32,6 +44,7 @@ The checks against real data need the artifacts that the pinned bess commands wr
 
 ```bash
 BESS_ARTIFACT_ROOT=/path/to/bess/checkout uv run pytest -q -m local_data
+BESS_ARTIFACT_ROOT=/path/to/bess/checkout uv run copilot replay --day 2026-03-10 --scenario evals/events/normal.yaml
 ```
 
 Market data, models and results are never committed.

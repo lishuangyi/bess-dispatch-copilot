@@ -9,9 +9,11 @@ Times below are local times (Europe/Berlin) on D-1.
 | Input | Visible from | Source in bess 8bcfb47 | Fields exposed |
 |:--|:--|:--|:--|
 | DA prices of past days | publication of each day, 13:00 on the day before it | `MarketData.known_at(as_of, "13:00")` | none directly; feed the forecaster, hashed in the manifest |
-| Price forecast of D | as soon as D-1's prices are published (D-2 13:00) | `gate_forecaster(profile, ForwardFoldXGB.load(path), qh_start).predict(D, info, res)` | `delivery_start_utc`, `forecast_eur_mwh`, model id, cut-off |
-| FCR results of D | 08:30 (configurable) | `FCRPrices.load(path).df`, first tender | block, `price_eur_mw` (EUR/MW per 4 h block) |
-| aFRR results of D | 10:00 (configurable) | `data/afrr/afrr_capacity_de.parquet` | direction, block, min/avg/marginal (EUR/MW/h) |
+| XGB price forecast of D | once a `forecast_issued` event for D has been processed; computed on the information set at the job's `run_at` | `gate_forecaster(profile, ForwardFoldXGB.load(path), qh_start).predict(D, info, res)` | `delivery_start_utc`, `forecast_eur_mwh` (empty for missing slots), issue time, information time, last published day, D-1 completeness |
+| Seasonal-naive forecast of D (fallback) | always, on the information set at `as_of` | `SeasonalNaive().predict(D, info, res)` (D-7, else D-14, D-21) | same as above |
+| Forecast quality | always | both forecasters re-run at the gate of each of the last 14 published days | scored days, mean daily MAE of each (EUR/MWh) |
+| FCR results of D | when the replay processes the release event (default 08:30) | `FCRPrices.load(path).df`, first tender | block, `price_eur_mw` (EUR/MW per 4 h block) |
+| aFRR results of D | when the replay processes the release event (default 10:00) | `data/afrr/afrr_capacity_de.parquet` | direction, block, min/avg/marginal (EUR/MW/h) |
 | FCR share of the candidate plan | FCR results | `results/<run>/plans/rl_fqi.parquet` | `fcr_share` per block |
 | Accepted aFRR MW of the candidate plan | aFRR results | same | `afrr_pos_mw`, `afrr_neg_mw` per block |
 | Notices and operator forms | each event's `available_at` | synthetic events | the latest version of each fact |
@@ -22,6 +24,14 @@ The snapshot never contains any of the following:
 - settlement fields (`fcr_eur_q`, cash);
 - realised DA prices of D or any later day;
 - activation data.
+
+Snapshots are built from the events the replay has already processed, never from events later in the
+processing order, even at the same timestamp. Fault directives in `forecast_issued` events (injected empty
+slots) are applied by the snapshot and never shown to nodes.
+
+The backtest guards against in-sample scoring. A past day counts only if the model that forecast it was trained
+on data before that day: the forward-fold year's last history day comes from the model file. The model for D
+itself must also be trained on days before D, otherwise the snapshot refuses it.
 
 ## Why not `forecast_day()`
 
