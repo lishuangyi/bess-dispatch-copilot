@@ -1,13 +1,16 @@
-# Replay and the forecast-readiness node
+# Replay, forecast readiness and the approval queue
 
 `copilot replay --day YYYY-MM-DD --scenario evals/events/<name>.yaml` replays one delivery day D. It needs
 `BESS_ARTIFACT_ROOT`. Outputs go to `runs/<day>_<scenario>/`, which is not committed:
 
 - `decisions.jsonl` is the append-only, hash-chained decision log.
 - `snapshots/<sha256>.json` holds every snapshot that a record cites, including the gate snapshot. A
-  snapshot is written and synced to disk, atomically, before the record that cites it. Its name is the hash of its manifest, and
-  the manifest holds the hash of its content. `copilot.replay.verify_run` checks a finished run: the log chain, a single
-  terminal gate-freeze record, and every cited snapshot.
+  snapshot is written and synced to disk, atomically, before the record that cites it. Its name is the hash of its
+  manifest, and the manifest holds the hash of its content.
+- `plans/<sha256>.json` holds every plan that a record cites, written the same way. Its name is the plan hash.
+- `copilot.replay.verify_run` checks a finished run: the log chain, a single terminal gate record (`FREEZE` or
+  `NO_BID`), and every cited snapshot and plan against its hash. `copilot queue RUN_DIR` verifies a run and lists
+  its drafts and what happened to them.
 - `events.jsonl` holds every delivered event with its full payload and what happened to it: superseded
   versions, retractions, conflicts, events for other sites and events after the gate. Nodes never read this
   file.
@@ -19,7 +22,7 @@
 The replay merges scripted events with three clock deadlines on D-1:
 
 - 10:30: the forecast deadline;
-- 11:45: the approval reminder (a no-op until week 3);
+- 11:45: the approval reminder;
 - 12:00: the gate freeze.
 
 Items are processed by time, then by precedence. At one instant the order is:
@@ -28,7 +31,8 @@ Items are processed by time, then by precedence. At one instant the order is:
 2. market result;
 3. forecast issued;
 4. notice;
-5. form.
+5. form;
+6. approval action.
 
 So an event that arrives exactly at a deadline is late for it. Ties within the same precedence break on source,
 key and version. The order of items in the script does not matter.
@@ -70,13 +74,86 @@ underperformance triggers a fallback.
   the gate, whichever is earlier.
 
 `use_xgb` and `fallback_naive` are final for this node. A replacement forecast after them goes to the pre-gate
-exception node (week 3). A hold is re-evaluated at the next forecast event or at the deadline, as a new record
+exception node (week 3, step C; until then it is traced as `routed`). A hold is re-evaluated at the next forecast event or at the deadline, as a new record
 that names the previous one.
 
 **Thresholds.** The thresholds are in `configs/site_battery.yaml`. Tune them on development days only.
 
+## Drafts and the approval queue (`draft_approval/1`)
+
+**Drafting.** A draft is solved once both of these hold, triggered by whichever comes later:
+
+- forecast readiness is final;
+- the FCR and aFRR results are released (10:00 on a normal day).
+
+The solver uses the forecast that readiness chose (see [solver.md](solver.md)). The validator then checks the plan
+on the same snapshot.
+
+- If the plan passes, it is queued: `QUEUE`, with the approval pending. The draft is bound to:
+  - the plan hash;
+  - the snapshot hash;
+  - the approver role (`trader`);
+  - an expiry at the DA gate.
+- If the solve fails or the validator vetoes the plan, the attempt is blocked: `BLOCK`, escalated to the operator
+  by 11:30. The vetoed plan is kept for audit.
+
+Draft ids are deterministic (`<site>:<day>:draft:NN`), so a script can target a specific draft. The queue holds
+at most one current draft. Once a draft exists, later changes belong to the pre-gate exception node (step C).
+
+**Human actions.** The agent cannot approve. Approvals are `approval_action` events written by humans (in replays,
+by the scenario's `approvals:`). An action applies only if all of these hold:
+
+- the draft exists;
+- it is still pending and current;
+- the role is an approver role;
+- any plan hash or snapshot hash the action quotes equals the draft's.
+
+An action that applies is recorded as `APPROVE` or `REJECT`. Its approval binds the draft's plan hash and
+snapshot hash, and it cites the draft's snapshot. Otherwise the action is recorded as `REFUSE`, with one of these
+reasons:
+
+- `UNKNOWN_DRAFT`;
+- `DRAFT_SUPERSEDED`;
+- `ALREADY_DECIDED`;
+- `ROLE_NOT_ALLOWED`;
+- `PLAN_HASH_MISMATCH`;
+- `SNAPSHOT_MISMATCH`.
+
+A retracted action changes nothing; to undo an approval, reject. An action after the gate is kept in
+`events.jsonl` and changes nothing.
+
+**Reminder.** At 11:45, a draft that is still pending gets a `REMIND` record. It escalates the approval to the
+trader, with an answer due at the gate.
+
+**Supersession.** A newer draft (step C) ends the current one with a `SUPERSEDE` record. Any approval of the old
+draft no longer applies.
+
 ## Gate freeze
 
-At 12:00 the gate snapshot is persisted. A `draft_approval` record then freezes the latest approved draft, or
-records `NO_BID` when there is none. Until week 3 brings drafts and approvals, it is always `NO_BID`. No decision
-follows the gate.
+At 12:00 the gate snapshot is persisted. Then:
+
+- A pending draft first gets an `EXPIRE` record.
+- An approved current draft is validated again on the gate snapshot. The plan keeps its own forecast, so the
+  forecast-equality check is skipped. If it passes, it is frozen as the bid: `FREEZE`, citing the plan and the
+  approval.
+- Otherwise `NO_BID` is recorded, with one of these reasons:
+  - `NO_DRAFT`;
+  - `DRAFT_NOT_APPROVED`;
+  - `DRAFT_REJECTED`;
+  - `DRAFT_BLOCKED`;
+  - `APPROVED_PLAN_INVALID_AT_GATE`, for example when the reserve results were withdrawn after the approval.
+
+No decision follows the gate.
+
+## Scenarios (`evals/events/`)
+
+| Scenario | Path on 2026-03-10 (real data) |
+| :--- | :--- |
+| normal | use_xgb → QUEUE 10:00 → APPROVE 11:00 → FREEZE |
+| late_forecast, no_forecast | fallback_naive at 10:30 → QUEUE (naive) → APPROVE → FREEZE |
+| stale_forecast, incomplete_forecast, revised_forecast | fallback_naive at 07:45 → QUEUE 10:00 → APPROVE → FREEZE |
+| no_approval | QUEUE → REMIND 11:45 → EXPIRE → NO_BID |
+| rejected_draft | QUEUE → REJECT → NO_BID |
+| wrong_role | QUEUE → REFUSE (operator) → REMIND → APPROVE (trader, 11:50) → FREEZE |
+| stale_approval | QUEUE → REFUSE (plan hash) → REMIND → EXPIRE → NO_BID |
+| late_approval | QUEUE → REMIND → EXPIRE → NO_BID; the 12:05 approval is kept but changes nothing |

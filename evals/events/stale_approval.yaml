@@ -1,0 +1,4 @@
+name: stale_approval
+description: The trader approves draft 01 at D-1 11:00 quoting a plan hash that is not the draft's (refused); nothing else is approved.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader, plan_hash: "1111111111111111111111111111111111111111111111111111111111111111"}

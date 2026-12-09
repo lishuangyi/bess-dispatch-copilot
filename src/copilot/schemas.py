@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-SCHEMA_VERSION = "2"  # 2: escalation replaces missing_fields; forecast_issued events
+SCHEMA_VERSION = "3"  # 2: escalation, forecast_issued events; 3: approval actions, draft ids, plan targets
 
 
 def _utc(t: dt.datetime) -> dt.datetime:
@@ -38,17 +38,19 @@ class EventKind(StrEnum):
     FORECAST_ISSUED = "forecast_issued"
     OUTAGE_NOTICE = "outage_notice"
     POLICY_FORM = "policy_form"
+    APPROVAL_ACTION = "approval_action"
 
 
 # Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
 # first, so a fact arriving exactly at a deadline is late for it. Then market facts, forecasts, notices, and
-# operator input last (an operator reacting to a notice is processed after it).
+# operator input last (an operator reacting to a notice is processed after it, an approval after a form).
 CLOCK_PRECEDENCE = -1
 EVENT_PRECEDENCE = {
     EventKind.MARKET_RESULT: 0,
     EventKind.FORECAST_ISSUED: 1,
     EventKind.OUTAGE_NOTICE: 2,
     EventKind.POLICY_FORM: 3,
+    EventKind.APPROVAL_ACTION: 4,
 }
 
 
@@ -127,8 +129,23 @@ class PolicyForm(Frozen):
         return self
 
 
+class ApprovalActionPayload(Frozen):
+    """A human approves or rejects a queued draft. The replay checks it against the queue: the draft must be the
+    current one and still pending, the role must be allowed, and any plan or snapshot hash given must match.
+    `comment` is untrusted text, stored and never interpreted."""
+
+    kind: Literal[EventKind.APPROVAL_ACTION] = EventKind.APPROVAL_ACTION
+    draft_id: Id
+    action: Literal["approve", "reject"]
+    role: Role
+    plan_hash: Sha256 | None = None
+    snapshot_hash: Sha256 | None = None
+    comment: str | None = Field(default=None, max_length=500)
+
+
 EventPayload = Annotated[
-    OutageNoticePayload | MarketResultPayload | ForecastIssuedPayload | PolicyForm, Field(discriminator="kind")
+    OutageNoticePayload | MarketResultPayload | ForecastIssuedPayload | PolicyForm | ApprovalActionPayload,
+    Field(discriminator="kind"),
 ]
 
 
@@ -186,6 +203,7 @@ class ApprovalStatus(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     EXPIRED = "expired"
+    SUPERSEDED = "superseded"
 
 
 class Check(Frozen):
@@ -253,9 +271,10 @@ class DecisionRecord(Frozen):
     """One append-only decision. A status change is a new record naming `prior_record_id`; nothing is rewritten.
     `prev_record_hash` and `record_hash` are set by the decision log when the record is appended."""
 
-    schema_version: Literal["2"] = SCHEMA_VERSION
+    schema_version: Literal["3"] = SCHEMA_VERSION
     record_id: Id
     prior_record_id: Id | None = None
+    draft_id: Id | None = None  # the queued draft this record creates or acts on
     node: Node
     site_id: Id
     delivery_day: dt.date
@@ -300,7 +319,7 @@ class InputRef(Frozen):
 
 
 class SnapshotManifest(Frozen):
-    schema_version: Literal["2"] = SCHEMA_VERSION
+    schema_version: Literal["3"] = SCHEMA_VERSION
     site_id: Id
     delivery_day: dt.date
     as_of: UtcDatetime

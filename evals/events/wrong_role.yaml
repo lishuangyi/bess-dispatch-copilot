@@ -1,0 +1,5 @@
+name: wrong_role
+description: An operator tries to approve draft 01 at D-1 11:00 (refused, not an approver role); the trader approves at 11:50 after the reminder.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: operator}
+  - {at: "D-1 11:50", draft: 1, action: approve, role: trader}

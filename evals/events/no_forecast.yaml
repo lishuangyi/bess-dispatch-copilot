@@ -1,3 +1,5 @@
 name: no_forecast
 description: The XGB job never delivers a forecast for D.
 forecast: []
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

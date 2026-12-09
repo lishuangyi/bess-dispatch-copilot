@@ -1,5 +1,5 @@
-"""Command line: `copilot replay` runs one delivery day from a scenario script; `copilot golden` checks the draft
-solver and the validator against bess's candidate plan."""
+"""Command line: `copilot replay` runs one delivery day from a scenario script; `copilot queue` shows the drafts of
+a replayed day; `copilot golden` checks the draft solver and the validator against bess's candidate plan."""
 
 from __future__ import annotations
 
@@ -23,13 +23,37 @@ def _replay(args) -> None:
         day,
         settings,
         load_sources(settings),
-        scenario.build_events(day, settings.release),
+        scenario.build_events(day, settings.release, settings.site_id),
         settings_sha256(settings),
         out_dir=out,
     )
     print(f"{day} {scenario.name}: {len(res.records)} decisions, {len(res.trace)} trace rows -> {out}")
     for r in res.records:
         print(f"  {r.as_of:%Y-%m-%d %H:%M}Z  {r.node.value:20s} {r.choice:15s} {','.join(r.reason_codes)}")
+
+
+def _queue(args) -> None:
+    from copilot.nodes import draft_approval as da
+    from copilot.replay import verify_run
+
+    records = verify_run(Path(args.run))
+    state: dict[str, list] = {}
+    for r in records:
+        if r.draft_id and r.choice not in (da.REFUSE,):
+            state.setdefault(r.draft_id, []).append(r)
+    for draft_id, recs in state.items():
+        q = recs[0]
+        print(f"{draft_id}  plan {q.plan_hash[:16] if q.plan_hash else '-'}  snapshot {q.snapshot_hash[:16]}")
+        for r in recs:
+            who = f" by {r.approval.role.value}" if r.approval.decided_at else ""
+            print(
+                f"  {r.as_of:%Y-%m-%d %H:%M}Z  {r.choice:9s} {r.approval.status.value}{who} {','.join(r.reason_codes)}"
+            )
+    for r in records:
+        if r.choice in (da.BLOCK, da.REFUSE):
+            print(f"{r.as_of:%Y-%m-%d %H:%M}Z  {r.choice} {r.draft_id or ''} {','.join(r.reason_codes)}")
+    gate = records[-1]
+    print(f"gate: {gate.choice} {','.join(gate.reason_codes)} plan {gate.plan_hash[:16] if gate.plan_hash else '-'}")
 
 
 def _golden(args) -> None:
@@ -73,6 +97,9 @@ def main(argv: list[str] | None = None) -> None:
     rp.add_argument("--scenario", required=True, help="scenario YAML, e.g. evals/events/normal.yaml")
     rp.add_argument("--out", default=None, help="output directory (default runs/<day>_<scenario>)")
     rp.set_defaults(func=_replay)
+    qp = sub.add_parser("queue", help="the drafts of a replayed day and what happened to them")
+    qp.add_argument("run", help="replay output directory")
+    qp.set_defaults(func=_queue)
     gp = sub.add_parser("golden", help="solver and validator vs bess's candidate plan (needs BESS_ARTIFACT_ROOT)")
     gp.add_argument("--start", required=True, help="first delivery day, YYYY-MM-DD")
     gp.add_argument("--end", required=True, help="last delivery day, YYYY-MM-DD")

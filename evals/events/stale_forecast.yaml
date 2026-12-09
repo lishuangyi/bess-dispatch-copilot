@@ -2,3 +2,5 @@ name: stale_forecast
 description: The XGB job ran at D-2 12:30, before D-1's prices were published, and was issued at D-1 07:45.
 forecast:
   - {at: "D-1 07:45", run_at: "D-2 12:30"}
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

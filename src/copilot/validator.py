@@ -88,9 +88,17 @@ def _first(mask: np.ndarray, what: str) -> str:
 
 
 def validate_plan(
-    plan: Plan, content, battery: dict, rules: ValidatorRules, day_end: str = "plan_level"
+    plan: Plan,
+    content,
+    battery: dict,
+    rules: ValidatorRules,
+    day_end: str = "plan_level",
+    check_forecast: bool = True,
 ) -> ValidationResult:
-    """Check `plan` against the snapshot `content` it is to be drafted on. Any failed check vetoes the plan."""
+    """Check `plan` against the snapshot `content`. Any failed check vetoes the plan.
+
+    `check_forecast=False` re-checks a plan on a later snapshot (at the gate, or a plan kept after its forecast was
+    revised): the schedule must still be feasible there, but it keeps the prices it was optimised against."""
     b = {k: battery.get(k) for k in BATTERY_KEYS}
     P, E = float(b["p_max_mw"]), float(b["e_max_mwh"])
     eta_ch, eta_dis = float(b["eta_ch"]), float(b["eta_dis"])
@@ -118,14 +126,15 @@ def validate_plan(
         return _result(plan, rules, checks)
 
     view = content.forecast if plan.forecast_source == "xgb" else content.naive
-    snap_rows = [(r.delivery_start_utc, r.forecast_eur_mwh) for r in view.rows]
-    same_fc = (
-        view.status == "ok"
-        and view.model_id == plan.forecast_model_id
-        and snap_rows == list(zip(starts_plan, price.tolist(), strict=True))
-        and sha256_obj(view.rows) == plan.forecast_sha256
-    )
-    add("forecast_matches_snapshot", same_fc, "" if same_fc else f"{plan.forecast_source} forecast differs")
+    if check_forecast:
+        snap_rows = [(r.delivery_start_utc, r.forecast_eur_mwh) for r in view.rows]
+        same_fc = (
+            view.status == "ok"
+            and view.model_id == plan.forecast_model_id
+            and snap_rows == list(zip(starts_plan, price.tolist(), strict=True))
+            and sha256_obj(view.rows) == plan.forecast_sha256
+        )
+        add("forecast_matches_snapshot", same_fc, "" if same_fc else f"{plan.forecast_source} forecast differs")
 
     com = {c.block: c for c in content.commitments}
     y, cp, cn = np.zeros(6), np.zeros(6), np.zeros(6)

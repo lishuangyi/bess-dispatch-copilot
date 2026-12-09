@@ -42,8 +42,17 @@ On every bess plan day from 2024-01-01 to 2026-11-22 (1057 days), the solver rep
 on 1054 days. On the other 3 days its objective is equal or higher. The validator passes both plans on all 1057
 days.
 
-Approvals, the pre-gate exception node, the other nodes, the local models and the evaluation have not been built
-yet.
+Step B adds the approval queue and the full normal-day path ([docs/replay.md](docs/replay.md)):
+
+1. Forecast readiness is final and the reserve results are released.
+2. The day is solved, validated and queued for human approval.
+3. A trader approves it.
+4. At the gate it is validated again and frozen.
+
+Refused approvals, reminders, expiry and `NO_BID` are all append-only records. Approvals come only from human
+events and bind both the plan hash and the snapshot hash.
+
+The pre-gate exception node, the other nodes, the local models and the evaluation have not been built yet.
 
 ## Setup
 

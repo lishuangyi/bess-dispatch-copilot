@@ -55,3 +55,9 @@ validator:
     - {valid_from: null, hours: 0.25}    # v1.04 / v1.05
     - {valid_from: 2026-10-07, hours: 0.3333333333333333}   # v1.06
   afrr_energy_h: 1.0                     # 60-minute rule per direction
+
+# Approval queue (week 3). The agent has no approval tool: approvals are human actions in the event log.
+approval:
+  version: draft_approval/1
+  approver_roles: [trader]               # who may approve or reject a draft
+  escalation_owner: operator             # who is asked when no draft can be queued

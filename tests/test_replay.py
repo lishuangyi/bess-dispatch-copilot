@@ -36,15 +36,21 @@ def fingerprint(res):
 # --------------------------------------------------------------------------- normal path and gate
 
 
-def test_normal_day_uses_xgb_then_freezes_no_bid():
+def test_normal_day_without_approval_queues_reminds_expires_and_bids_nothing():
     res = run()
-    assert res.choices() == [("forecast_readiness", "use_xgb"), ("draft_approval", "NO_BID")]
+    assert res.choices() == [
+        ("forecast_readiness", "use_xgb"),
+        ("draft_approval", "QUEUE"),
+        ("draft_approval", "REMIND"),
+        ("draft_approval", "EXPIRE"),
+        ("draft_approval", "NO_BID"),
+    ]
     r = readiness(res)[0]
     assert r.as_of == berlin(D1, "07:45") and r.trigger == "event:forecast_job:xgb-2026-03-10:v1"
     assert r.reason_codes == ("XGB_READY",) and r.approval.status == ApprovalStatus.NOT_REQUIRED
     gate = res.records[-1]
-    assert gate.as_of == berlin(D1, "12:00") and gate.reason_codes == ("NO_APPROVED_DRAFT",)
-    assert gate.evidence[0].value == r.record_id
+    assert gate.as_of == berlin(D1, "12:00") and gate.reason_codes == ("DRAFT_NOT_APPROVED",)
+    assert gate.evidence[2].value == r.record_id
 
 
 def test_scenario_times_are_local_and_relative_to_the_day():
@@ -56,9 +62,14 @@ def test_scenario_times_are_local_and_relative_to_the_day():
 
 def test_records_carry_versions_and_cite_their_snapshot():
     res = run()
+    queued = {r.draft_id: r.snapshot_hash for r in res.records if r.choice == "QUEUE"}
     for r in res.records:
         assert r.versions.bess_commit == S.bess_commit and r.snapshot_hash in res.snapshots
-        assert res.snapshots[r.snapshot_hash].content.as_of == r.as_of
+        if r.choice in ("REMIND", "EXPIRE", "APPROVE", "REJECT"):  # they act on the draft and cite its snapshot
+            assert r.snapshot_hash == queued[r.draft_id]
+            assert res.snapshots[r.snapshot_hash].content.as_of <= r.as_of
+        else:
+            assert res.snapshots[r.snapshot_hash].content.as_of == r.as_of
 
 
 # --------------------------------------------------------------------------- fallbacks and holds

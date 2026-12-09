@@ -94,6 +94,15 @@ class ValidatorRules(BaseModel):
         return max(valid, key=lambda b: b.valid_from or dt.date.min).hours
 
 
+class ApprovalRules(BaseModel):
+    """Approval queue. A draft is approved by a human in an allowed role; it expires at the DA gate."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "draft_approval/1"
+    approver_roles: tuple[Literal["operator", "asset_manager", "trader"], ...] = ("trader",)
+    escalation_owner: Literal["operator", "asset_manager", "trader"] = "operator"  # a blocked draft goes to
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -106,6 +115,7 @@ class SiteSettings(BaseModel):
     readiness: ReadinessRules = ReadinessRules()
     solver: SolverRules = SolverRules()
     validator: ValidatorRules = ValidatorRules()
+    approval: ApprovalRules = ApprovalRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:

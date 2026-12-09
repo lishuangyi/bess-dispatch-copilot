@@ -1,2 +1,4 @@
 name: normal
 description: The XGB job runs at D-1 07:40 and its forecast is available at 07:45; reserve results on time.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

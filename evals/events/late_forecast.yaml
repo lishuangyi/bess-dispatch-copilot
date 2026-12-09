@@ -2,3 +2,5 @@ name: late_forecast
 description: The XGB forecast arrives at D-1 10:45, after the 10:30 forecast deadline.
 forecast:
   - {at: "D-1 10:45", run_at: "D-1 10:40"}
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

@@ -2,6 +2,7 @@
 
 import datetime as dt
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -67,8 +68,11 @@ def test_replay_of_a_normal_day_on_real_data(env):
 
     s, src, sh = env
     day = dt.date(2026, 3, 10)
-    res = replay_day(day, s, src, Scenario(name="normal").build_events(day, s.release), sh)
-    assert res.choices() == [("forecast_readiness", "use_xgb"), ("draft_approval", "NO_BID")]
+    sc = Scenario.load(Path(__file__).resolve().parents[1] / "evals" / "events" / "normal.yaml")
+    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh)
+    assert [c for _, c in res.choices()] == ["use_xgb", "QUEUE", "APPROVE", "FREEZE"]
+    frozen = res.plans[res.records[-1].plan_hash]
+    assert frozen.forecast_source == "xgb" and len(frozen.slots) == 96
     q = res.snapshots[res.records[0].snapshot_hash].content.quality
     assert q.status == "ok" and len(q.scored_days) == 14
     assert src.training_cutoff(day) == dt.date(2025, 12, 31)

@@ -1,0 +1,4 @@
+name: late_approval
+description: The trader approves draft 01 at D-1 12:05, after the DA gate; the approval is kept but changes nothing.
+approvals:
+  - {at: "D-1 12:05", draft: 1, action: approve, role: trader}

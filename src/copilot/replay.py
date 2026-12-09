@@ -9,8 +9,16 @@ so far (never from events later in the order, even at the same timestamp) and ne
 go to the append-only decision log; snapshots that records cite are kept. Everything else (duplicates, superseded
 revisions, items routed to nodes that come later, events after the gate) goes to the trace.
 
-At the DA gate the clock freezes the day: the gate snapshot is persisted and the latest approved draft is frozen,
-or NO_BID is recorded when there is none (always the case until drafts exist in week 3). No decision follows.
+Normal-day path: once forecast readiness is final (XGB or the naive fallback) and both reserve results are
+released, whichever comes later, the draft solver solves the day on that snapshot and the independent validator
+checks the plan. A valid plan is queued for human approval (draft_approval QUEUE); otherwise the attempt is blocked
+and escalated. Humans approve or reject through approval_action events; the replay checks each against the queue.
+
+At the DA gate the clock freezes the day: the approved current draft, re-validated on the gate snapshot, is frozen;
+otherwise NO_BID is recorded with the reason. No decision follows.
+
+Plans that records cite are kept under plans/<plan hash>.json, snapshots under snapshots/<hash>.json; both are on
+disk before the record that cites them.
 """
 
 from __future__ import annotations
@@ -26,24 +34,24 @@ from copilot import __version__
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
 from copilot.hashing import canonical_json, sha256_obj
+from copilot.nodes import draft_approval as da
 from copilot.nodes import forecast_readiness as fr
+from copilot.plan import Plan
 from copilot.schemas import (
     CLOCK_PRECEDENCE,
-    Approval,
-    ApprovalStatus,
-    Claim,
+    ApprovalActionPayload,
     DecisionRecord,
     Event,
     EventKind,
-    EvidenceRef,
     Node,
-    OptionEvaluated,
+    Role,
     Versions,
 )
-from copilot.settings import SiteSettings
+from copilot.settings import SiteSettings, load_yaml
 from copilot.snapshot import Snapshot, Sources, build_snapshot
+from copilot.solver import load_battery, solve_plan
+from copilot.validator import validate_plan
 
-GATE_RULES = "gate_freeze/1"
 FORECAST_DEADLINE, APPROVAL_REMINDER, GATE_FREEZE = "forecast_deadline", "approval_reminder", "gate_freeze"
 
 
@@ -61,6 +69,7 @@ class ReplayResult:
     records: list[DecisionRecord]
     trace: list[dict]
     snapshots: dict[str, Snapshot] = field(default_factory=dict)
+    plans: dict[str, Plan] = field(default_factory=dict)
 
     def choices(self) -> list[tuple[str, str]]:
         return [(r.node.value, r.choice) for r in self.records]
@@ -92,6 +101,7 @@ class Replay:
                 if (self.out_dir / name).exists():
                     raise FileExistsError(f"{self.out_dir / name} exists; replay into a fresh directory")
             _durable_mkdir(self.out_dir / "snapshots")
+            _durable_mkdir(self.out_dir / "plans")
             self.log: DecisionLog | None = DecisionLog(self.out_dir / "decisions.jsonl")
         else:
             self.log = None
@@ -103,6 +113,12 @@ class Replay:
         self.counter: dict[str, int] = {}
         self.frozen = False
         self.rejected: set[tuple] = set()
+        self.battery = load_battery(settings.battery_file)
+        self.battery_dict = load_yaml(settings.battery_file)
+        self.plans: dict[str, Plan] = {}
+        self.drafts: dict[str, da.Draft] = {}
+        self.current: da.Draft | None = None  # the queue holds at most one current draft
+        self.blocked = False  # the latest drafting attempt since the last draft was blocked
 
     # ----------------------------------------------------------------- helpers
 
@@ -142,16 +158,42 @@ class Replay:
             releases=self._releases(at),
         )
 
-    def _append(self, rec: DecisionRecord, snap: Snapshot) -> None:
+    def _append(self, rec: DecisionRecord, snap: Snapshot, plan: Plan | None = None) -> None:
+        if snap.sha256 != rec.snapshot_hash or (plan is not None and plan.sha256 != rec.plan_hash):
+            raise RuntimeError(f"{rec.record_id} cites a snapshot or plan it was not given")
         if self.log is not None:
-            # the snapshot is on disk before the record that cites it
-            path = self.out_dir / "snapshots" / f"{snap.sha256}.json"  # type: ignore[operator]
-            if not path.exists():
-                path.parent.mkdir(exist_ok=True)
-                _durable_write(path, canonical_json(snap) + "\n")
+            # the snapshot and the plan are on disk before the record that cites them
+            files = [("snapshots", snap.sha256, snap)] + ([("plans", plan.sha256, plan)] if plan else [])
+            for sub, h, obj in files:
+                path = self.out_dir / sub / f"{h}.json"  # type: ignore[operator]
+                if not path.exists():
+                    _durable_write(path, canonical_json(obj) + "\n")
             rec = self.log.append(rec)
         self.records.append(rec)
         self.snapshots[snap.sha256] = snap
+        if plan is not None:
+            self.plans[plan.sha256] = plan
+
+    def _respond_by(self, at: dt.datetime) -> dt.datetime:
+        respond_by = min(
+            cal.gate_closure_utc(self.day, self.s.clock.escalation_respond_by_local),
+            cal.gate_closure_utc(self.day, self.s.release.da_gate_local),
+        )
+        return max(respond_by, at)
+
+    def _base(self, trigger: str, at: dt.datetime, snapshot_hash: str) -> da.Base:
+        return da.Base(
+            record_id=self._next_id(Node.DRAFT_APPROVAL),
+            site_id=self.s.site_id,
+            day=self.day,
+            trigger=trigger,
+            as_of=at,
+            snapshot_hash=snapshot_hash,
+            versions=self._versions(self.s.approval.version),
+        )
+
+    def _gate(self) -> dt.datetime:
+        return cal.gate_closure_utc(self.day, self.s.release.da_gate_local)
 
     def _latest(self, node: Node) -> DecisionRecord | None:
         recs = [r for r in self.records if r.node == node]
@@ -168,10 +210,6 @@ class Replay:
                 self._note(at, trigger, "routed", to=Node.PRE_GATE_EXCEPTION.value, note="not implemented until week 3")
             return
         snap = self.snapshot(at)
-        respond_by = min(
-            cal.gate_closure_utc(self.day, self.s.clock.escalation_respond_by_local),
-            cal.gate_closure_utc(self.day, self.s.release.da_gate_local),
-        )
         ctx = fr.Context(
             record_id=self._next_id(Node.FORECAST_READINESS),
             trigger=trigger,
@@ -179,7 +217,7 @@ class Replay:
             snapshot=snap,
             prior=prior,
             rules=self.s.readiness,
-            respond_by=max(respond_by, at),
+            respond_by=self._respond_by(at),
             versions=self._versions(self.s.readiness.version),
         )
         rec = fr.decide(ctx)
@@ -188,38 +226,128 @@ class Replay:
             self._note(at, trigger, "no_decision", node=Node.FORECAST_READINESS.value)
             return
         self._append(rec, snap)
+        if rec.choice in fr.FINAL:
+            self._draft(at, f"record:{rec.record_id}")
+
+    def _draft(self, at: dt.datetime, trigger: str) -> None:
+        """Solve, validate and queue a draft once readiness is final and the reserves are released."""
+        readiness = self._latest(Node.FORECAST_READINESS)
+        if readiness is None or readiness.choice not in fr.FINAL:
+            return
+        if self.current is not None:  # later changes are the pre-gate exception node's (step C)
+            self._note(at, trigger, "draft_exists", draft=self.current.draft_id)
+            return
+        snap = self.snapshot(at)
+        source = "xgb" if readiness.choice == fr.USE_XGB else "naive"
+        res = solve_plan(snap.content, source, self.battery, self.s.solver)
+        if res.status == "reserves_pending":
+            self._note(at, trigger, "awaiting_reserves")
+            return
+        checks = ()
+        if res.ok:
+            val = validate_plan(res.plan, snap.content, self.battery_dict, self.s.validator, self.s.solver.day_end)
+            checks = val.checks
+        base = self._base(trigger, at, snap.sha256)
+        if res.ok and all(c.passed for c in checks):
+            n = len(self.drafts) + 1
+            draft = da.Draft(
+                draft_id=f"{self.s.site_id}:{self.day}:draft:{n:02d}",
+                record_id=base.record_id,
+                plan=res.plan,
+                snapshot_hash=snap.sha256,
+                role=Role(self.s.approval.approver_roles[0]),
+                expires_at=self._gate(),
+            )
+            self._append(da.queue(base, draft, checks, readiness.record_id), snap, res.plan)
+            self.drafts[draft.draft_id] = draft
+            self.current, self.blocked = draft, False
+        else:
+            rec = da.block(
+                base,
+                res.status,
+                res.detail,
+                res.plan,
+                checks,
+                readiness.record_id,
+                Role(self.s.approval.escalation_owner),
+                self._respond_by(at),
+            )
+            self._append(rec, snap, res.plan)
+            self.blocked = True
+
+    def _approval(self, e: Event) -> None:
+        p = e.payload
+        assert isinstance(p, ApprovalActionPayload)
+        at, d = e.available_at, self.drafts.get(p.draft_id)
+        if e.retracted:
+            self._note(at, e.event_id, "ignored", note="a retracted approval action changes nothing; reject instead")
+            return
+        refusal = None
+        if d is None:
+            refusal = ("UNKNOWN_DRAFT", "no such draft")
+        elif d.status == "superseded":
+            refusal = ("DRAFT_SUPERSEDED", "the draft was replaced by a newer one")
+        elif d.status != "pending":
+            refusal = ("ALREADY_DECIDED", f"the draft is already {d.status}")
+        elif p.role.value not in self.s.approval.approver_roles:
+            refusal = ("ROLE_NOT_ALLOWED", f"a {p.role.value} may not decide drafts")
+        elif p.plan_hash is not None and p.plan_hash != d.plan.sha256:
+            refusal = ("PLAN_HASH_MISMATCH", "the action names another plan than the draft's")
+        elif p.snapshot_hash is not None and p.snapshot_hash != d.snapshot_hash:
+            refusal = ("SNAPSHOT_MISMATCH", "the action names another snapshot than the draft's")
+        if refusal is not None:
+            snap = self.snapshots[d.snapshot_hash] if d else self.snapshot(at)
+            base = self._base(f"event:{e.event_id}", at, snap.sha256)
+            self._append(da.refuse(base, p.draft_id, d, e.event_id, *refusal), snap, d.plan if d else None)
+            return
+        snap = self.snapshots[d.snapshot_hash]
+        base = self._base(f"event:{e.event_id}", at, d.snapshot_hash)
+        approve = p.action == "approve"
+        rec = da.action(base, d, e.event_id, approve, p.role)
+        self._append(rec, snap, d.plan)
+        d.status, d.decided_record = ("approved" if approve else "rejected"), rec.record_id
+
+    def _remind(self, at: dt.datetime) -> None:
+        d = self.current
+        if d is None or d.status != "pending":
+            self._note(
+                at,
+                f"clock:{APPROVAL_REMINDER}",
+                "no_pending_draft",
+                draft=d.draft_id if d else None,
+                status=d.status if d else None,
+            )
+            return
+        base = self._base(f"clock:{APPROVAL_REMINDER}", at, d.snapshot_hash)
+        self._append(da.remind(base, d), self.snapshots[d.snapshot_hash], d.plan)
 
     def _freeze(self, at: dt.datetime) -> None:
         snap = self.snapshot(at)
+        trigger = f"clock:{GATE_FREEZE}"
         readiness = self._latest(Node.FORECAST_READINESS)
-        evidence = (
-            EvidenceRef(path="log:forecast_readiness", value=readiness.record_id if readiness else None),
-            EvidenceRef(path="log:forecast_readiness.choice", value=readiness.choice if readiness else None),
-            EvidenceRef(path="approval_queue.approved_drafts", value=0, unit="drafts"),
-        )
-        rec = DecisionRecord(
-            record_id=self._next_id(Node.DRAFT_APPROVAL),
-            node=Node.DRAFT_APPROVAL,
-            site_id=self.s.site_id,
-            delivery_day=self.day,
-            trigger=f"clock:{GATE_FREEZE}",
-            as_of=at,
-            options=(OptionEvaluated(option_id="freeze_approved_draft"), OptionEvaluated(option_id="no_bid")),
-            choice="NO_BID",
-            reason_codes=("NO_APPROVED_DRAFT",),
-            evidence=evidence,
-            explanation=(
-                Claim(text="Gate closed with no approved draft; no day-ahead bid is submitted.", evidence=(2,)),
-                Claim(
-                    text=f"Forecast readiness decision at the gate: {readiness.choice if readiness else 'none'}.",
-                    evidence=(0, 1),
-                ),
-            ),
-            snapshot_hash=snap.sha256,
-            versions=self._versions(GATE_RULES),
-            approval=Approval(status=ApprovalStatus.NOT_REQUIRED),
-        )
-        self._append(rec, snap)
+        d = self.current
+        if d is not None and d.status == "pending":
+            self._append(
+                da.expire(self._base(trigger, at, d.snapshot_hash), d), self.snapshots[d.snapshot_hash], d.plan
+            )
+            d.status = "expired"
+        checks: tuple = ()
+        if d is not None and d.status == "approved":
+            val = validate_plan(
+                d.plan, snap.content, self.battery_dict, self.s.validator, self.s.solver.day_end, check_forecast=False
+            )
+            checks = val.checks
+            if val.passed:
+                self._append(da.freeze(self._base(trigger, at, snap.sha256), d, checks), snap, d.plan)
+                self.frozen = True
+                return
+            reason = "APPROVED_PLAN_INVALID_AT_GATE"
+        elif d is not None:
+            reason = {"expired": "DRAFT_NOT_APPROVED", "rejected": "DRAFT_REJECTED"}[d.status]
+        else:
+            reason = "DRAFT_BLOCKED" if self.blocked else "NO_DRAFT"
+        rec = da.no_bid(self._base(trigger, at, snap.sha256), reason, d, readiness, checks)
+        self._append(rec, snap, d.plan if d else None)
         self.frozen = True
 
     # ----------------------------------------------------------------- loop
@@ -255,6 +383,11 @@ class Replay:
             self._readiness(at, f"event:{item}", at_deadline=at >= self._deadline())
         elif e.kind == EventKind.MARKET_RESULT:
             self._seen(e, change, effect="reserve results visible" if after else "reserve results withdrawn")
+            if after is not None and e.payload.delivery_day == self.day:  # type: ignore[union-attr]
+                self._draft(at, f"event:{item}")
+        elif e.kind == EventKind.APPROVAL_ACTION:
+            self._seen(e, change)
+            self._approval(e)
         else:
             self._seen(e, change, routed="notice_triage/form_intake (week 4)")
 
@@ -265,7 +398,7 @@ class Replay:
         if t.name == FORECAST_DEADLINE:
             self._readiness(t.at, f"clock:{t.name}", at_deadline=True)
         elif t.name == APPROVAL_REMINDER:
-            self._note(t.at, f"clock:{t.name}", "no_drafts", note="approval queue arrives in week 3")
+            self._remind(t.at)
         elif t.name == GATE_FREEZE:
             self._freeze(t.at)
 
@@ -290,7 +423,7 @@ class Replay:
                 with open(self.out_dir / name, "w", encoding="utf-8") as f:
                     for row in rows:
                         f.write(canonical_json(row) + "\n")
-        return ReplayResult(records=self.records, trace=self.trace, snapshots=self.snapshots)
+        return ReplayResult(records=self.records, trace=self.trace, snapshots=self.snapshots, plans=self.plans)
 
 
 def replay_day(
@@ -337,14 +470,18 @@ def _fsync_dir(path: Path) -> None:
 
 def verify_run(out_dir: Path) -> list[DecisionRecord]:
     """Check a finished replay directory: the decision log chain, a terminal gate-freeze record, and every cited
-    snapshot against its hash."""
+    snapshot and plan against its hash."""
     out_dir = Path(out_dir)
     if not (out_dir / "decisions.jsonl").exists():
         raise RunIntegrityError(f"{out_dir} has no decision log")
     records = DecisionLog(out_dir / "decisions.jsonl").records()
-    if not records or records[-1].trigger != f"clock:{GATE_FREEZE}" or records[-1].node != Node.DRAFT_APPROVAL:
+
+    def gate_record(r: DecisionRecord) -> bool:
+        return r.node == Node.DRAFT_APPROVAL and r.choice in da.GATE_CHOICES
+
+    if not records or not gate_record(records[-1]) or records[-1].trigger != f"clock:{GATE_FREEZE}":
         raise RunIntegrityError("the log does not end with the gate-freeze record (truncated or unfinished run)")
-    if sum(r.trigger == f"clock:{GATE_FREEZE}" for r in records) != 1:
+    if sum(gate_record(r) for r in records) != 1:
         raise RunIntegrityError("the log has more than one gate-freeze record")
     for r in records:
         path = out_dir / "snapshots" / f"{r.snapshot_hash}.json"
@@ -353,6 +490,12 @@ def verify_run(out_dir: Path) -> list[DecisionRecord]:
         snap = Snapshot.model_validate_json(path.read_text(encoding="utf-8"))
         if snap.sha256 != r.snapshot_hash or snap.manifest.content_sha256 != sha256_obj(snap.content):
             raise RunIntegrityError(f"snapshot {r.snapshot_hash} does not match its hash")
+        if r.plan_hash is not None:
+            path = out_dir / "plans" / f"{r.plan_hash}.json"
+            if not path.exists():
+                raise RunIntegrityError(f"{r.record_id} cites a missing plan {r.plan_hash}")
+            if Plan.model_validate_json(path.read_text(encoding="utf-8")).sha256 != r.plan_hash:
+                raise RunIntegrityError(f"plan {r.plan_hash} does not match its hash")
     return records
 
 

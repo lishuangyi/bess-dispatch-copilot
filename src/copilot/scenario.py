@@ -8,9 +8,12 @@ A scenario is day-agnostic YAML; times are local (Europe/Berlin) and written as 
       - {at: "D-1 10:45", run_at: "D-1 07:40"}
     market_results:                # override the release of FCR / aFRR results
       afrr: {at: "D-1 10:20"}      # or {omit: true}
+    approvals:                     # human actions on queued drafts (draft = its number in the day's queue)
+      - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
     events: []                     # further events (notices and forms; week 4)
 
 Default when `forecast` is absent: one issue at D-1 07:45 run at D-1 07:40. `forecast: []` means none is issued.
+No approvals unless scripted: an unapproved draft expires at the gate.
 """
 
 from __future__ import annotations
@@ -18,11 +21,12 @@ from __future__ import annotations
 import datetime as dt
 import re
 from pathlib import Path
+from typing import Literal
 
 from bess.core import calendar as cal
 from pydantic import BaseModel, ConfigDict, Field
 
-from copilot.schemas import Event, ForecastIssuedPayload, MarketResultPayload
+from copilot.schemas import ApprovalActionPayload, Event, ForecastIssuedPayload, MarketResultPayload, Role, Sha256
 from copilot.settings import Release, load_yaml
 
 _TIME = re.compile(r"^D-(\d+) (\d{2}):(\d{2})(?::(\d{2}))?$")
@@ -54,18 +58,33 @@ class ReleaseSpec(_Strict):
     omit: bool = False
 
 
+class ApprovalSpec(_Strict):
+    at: str
+    draft: int = Field(ge=1)
+    action: Literal["approve", "reject"] = "approve"
+    role: Role = Role.TRADER
+    plan_hash: Sha256 | None = None
+    snapshot_hash: Sha256 | None = None
+    comment: str | None = None
+
+
+def draft_id(site_id: str, day: dt.date, n: int) -> str:
+    return f"{site_id}:{day}:draft:{n:02d}"
+
+
 class Scenario(_Strict):
     name: str
     description: str = ""
     forecast: tuple[ForecastSpec, ...] | None = None
     market_results: dict[str, ReleaseSpec] = Field(default_factory=dict)
+    approvals: tuple[ApprovalSpec, ...] = ()
     events: tuple[dict, ...] = ()
 
     @classmethod
     def load(cls, path: Path) -> Scenario:
         return cls.model_validate(load_yaml(Path(path)))
 
-    def build_events(self, day: dt.date, release: Release) -> list[Event]:
+    def build_events(self, day: dt.date, release: Release, site_id: str = "BESS-01") -> list[Event]:
         """Every scripted event of `day`, including the default market-result releases."""
         if self.events:
             raise NotImplementedError("notice and form events arrive in week 4")
@@ -108,6 +127,26 @@ class Scenario(_Strict):
                     effective_at=start,
                     effective_until=end,
                     payload=MarketResultPayload(market=market, delivery_day=day),
+                )
+            )
+        for i, a in enumerate(self.approvals, start=1):
+            out.append(
+                Event(
+                    source="operator_console",
+                    dedupe_key=f"approval-{day}-{i}",
+                    version=1,
+                    asset_id=site_id,
+                    available_at=resolve_time(day, a.at),
+                    effective_at=start,
+                    effective_until=end,
+                    payload=ApprovalActionPayload(
+                        draft_id=draft_id(site_id, day, a.draft),
+                        action=a.action,
+                        role=a.role,
+                        plan_hash=a.plan_hash,
+                        snapshot_hash=a.snapshot_hash,
+                        comment=a.comment,
+                    ),
                 )
             )
         return out
