@@ -72,3 +72,34 @@ def test_replay_of_a_normal_day_on_real_data(env):
     q = res.snapshots[res.records[0].snapshot_hash].content.quality
     assert q.status == "ok" and len(q.scored_days) == 14
     assert src.training_cutoff(day) == dt.date(2025, 12, 31)
+
+
+GOLDEN_DAYS = [
+    "2026-03-10",
+    "2026-03-29",  # 23-hour day
+    "2026-10-25",  # 25-hour day, FCR in blocks 4 and 5
+    "2026-10-07",  # first day of the 1/3 h FCR band
+    "2025-06-15",  # hourly products
+    "2025-10-05",  # two optima (identical objective, different schedule)
+    "2025-11-26",  # bess kept a stage-one schedule 1.57 EUR below the stage-two optimum
+]
+
+
+@pytest.fixture(scope="module")
+def plan_rows(env):
+    import polars as pl
+
+    from copilot.settings import artifact_path
+
+    return pl.read_parquet(artifact_path(env[0].artifacts.plan))
+
+
+@pytest.mark.parametrize("day", GOLDEN_DAYS)
+def test_solver_reproduces_bess_and_the_validator_agrees(env, plan_rows, day):
+    from copilot.golden import golden_day
+
+    s, src, sh = env
+    g = golden_day(s, src, plan_rows, dt.date.fromisoformat(day), sh)
+    assert g.agrees, g
+    if day not in ("2025-10-05", "2025-11-26"):
+        assert g.same_schedule, g

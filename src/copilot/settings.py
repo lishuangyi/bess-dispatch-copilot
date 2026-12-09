@@ -6,9 +6,11 @@ directory named by the environment variable BESS_ARTIFACT_ROOT; every artifact p
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 from functools import cached_property
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -55,6 +57,43 @@ class ReadinessRules(BaseModel):
     max_mae_ratio: float = Field(default=1.10, gt=0)  # XGB rolling MAE / seasonal-naive rolling MAE
 
 
+class SolverRules(BaseModel):
+    """Draft solver: bess's stage-two day-ahead re-solve with the reserve commitments fixed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "solver/1"
+    time_limit_s: float = Field(default=30.0, gt=0)
+    mip_rel_gap: float = Field(default=1e-9, ge=0)
+    fcr_margin_h: float = Field(default=0.125, ge=0)  # planning margin inside the PQ band (bess three_market.yaml)
+    day_end: Literal["plan_level", "free"] = "plan_level"  # plan_level: the candidate plan's pre-gate day-end level
+
+
+class FcrBand(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    valid_from: dt.date | None = None  # delivery days from this date on (None: since always)
+    hours: float = Field(gt=0)
+
+
+class ValidatorRules(BaseModel):
+    """Independent plan checks. The reserve rules are restated here from the PQ conditions, not taken from bess, so
+    the validator does not share the solver's formulation."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "validator/1"
+    tol_mw: float = Field(default=1e-6, gt=0)
+    tol_mwh: float = Field(default=1e-5, gt=0)
+    tol_eur: float = Field(default=1e-4, gt=0)
+    fcr_power_factor: float = Field(default=1.25, gt=1)  # P_max >= 1.25 x P_VL (PQ eq. 3.9)
+    fcr_band: tuple[FcrBand, ...] = (FcrBand(hours=0.25), FcrBand(valid_from=dt.date(2026, 10, 7), hours=1 / 3))
+    afrr_energy_h: float = Field(default=1.0, gt=0)  # PQ 60-minute rule per direction
+
+    def band_hours(self, day: dt.date) -> float:
+        valid = [b for b in self.fcr_band if b.valid_from is None or b.valid_from <= day]
+        if not valid:
+            raise ValueError(f"no FCR band rule for {day}")
+        return max(valid, key=lambda b: b.valid_from or dt.date.min).hours
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -65,6 +104,8 @@ class SiteSettings(BaseModel):
     release: Release
     clock: Clock = Clock()
     readiness: ReadinessRules = ReadinessRules()
+    solver: SolverRules = SolverRules()
+    validator: ValidatorRules = ValidatorRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:
@@ -74,6 +115,11 @@ class SiteSettings(BaseModel):
     def profile(self) -> dict:
         """The bess forecaster profile (vendored copy of configs/isea.yaml)."""
         return load_yaml(CONFIG_DIR / self.bess_profile)
+
+    @property
+    def battery_file(self) -> Path:
+        """The vendored battery parameters the bess profile names."""
+        return CONFIG_DIR / "bess" / self.profile["battery"]
 
     def market_entry(self) -> dict:
         return load_yaml(CONFIG_DIR / "bess" / "markets.yaml")["markets"][self.market_id]

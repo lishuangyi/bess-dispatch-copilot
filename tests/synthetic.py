@@ -104,6 +104,8 @@ def plan_frame(days, leaky: bool = True) -> pl.DataFrame:
                 "fcr_share": 0.8 if b in (0, 5) else 0.0,
                 "afrr_pos_mw": 0.2 if b == 3 else 0.0,
                 "afrr_neg_mw": 0.1 * (b == 2),
+                "e_start_day": 1.0,
+                "e_end_day": 1.4,
             }
             if leaky:
                 r |= {"p_plan_mw": 0.5, "e_plan": 1.0, "fcr_eur_q": 3.0, "realised_eur_mwh": 999.0}

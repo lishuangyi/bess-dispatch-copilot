@@ -13,6 +13,8 @@ The replay clock injects `as_of`; nothing here reads the wall clock. Each input 
   FCR results    D's six block prices, from their release (nominal D-1 08:30).
   aFRR results   D's capacity prices per direction and block, from their release (D-1 10:00).
   commitments    the bess candidate plan's FCR share (with FCR results) and accepted aFRR MW (with aFRR results).
+  targets        the candidate plan's stored energy at the start of D (the end level of D-1's plan, fixed at D-2's
+                 FCR gate) and its day-end level for D (decided by the plan's RL layer at D-1's FCR gate, 08:00).
   events         notices and operator forms already processed, latest version of each fact.
 
 Only whitelisted fields leave this module: the snapshot types forbid extra fields, so stage-two schedules, SoC
@@ -50,7 +52,7 @@ from copilot.schemas import (
 from copilot.settings import ReadinessRules, Release
 
 N_BLOCKS = 6
-PLAN_COLUMNS = ("day", "q", "fcr_share", "afrr_pos_mw", "afrr_neg_mw")
+PLAN_COLUMNS = ("day", "q", "fcr_share", "afrr_pos_mw", "afrr_neg_mw", "e_start_day", "e_end_day")
 FCR_COLUMNS = ("day", "block", "price_eur_mw")
 AFRR_COLUMNS = ("day", "direction", "block", "min", "avg", "marginal")
 NAIVE_ID = "seasonal_naive_d7"
@@ -176,9 +178,16 @@ class ReserveResults(Frozen):
 
 class BlockCommitment(Frozen):
     block: int = Field(ge=0, lt=N_BLOCKS)
-    fcr_share: float | None = Field(default=None, ge=0, le=1)  # share of the rated power, None until released
+    fcr_share: float | None = Field(default=None, ge=0, le=1)  # share of P_VL (P_max / 1.25), None until released
     afrr_pos_mw: float | None = Field(default=None, ge=0)
     afrr_neg_mw: float | None = Field(default=None, ge=0)
+
+
+class PlanTargets(Frozen):
+    """Stored energy the draft starts from and ends at (MWh), None until visible or when the plan lacks it."""
+
+    e_start_mwh: float | None = Field(default=None, ge=0)
+    e_end_mwh: float | None = Field(default=None, ge=0)
 
 
 class VisibleEvent(Frozen):
@@ -197,6 +206,7 @@ class SnapshotContent(Frozen):
     fcr_results: ReserveResults
     afrr_results: ReserveResults
     commitments: tuple[BlockCommitment, ...]
+    targets: PlanTargets
     events: tuple[VisibleEvent, ...]
 
 
@@ -433,6 +443,25 @@ def commitments_view(
     return out, ref
 
 
+def targets_view(src: Sources, day: dt.date, show_end: bool) -> tuple[PlanTargets, InputRef]:
+    """The plan's start level (known since D-2) and, from the FCR gate on, its day-end level. A missing column
+    leaves that target empty; the solver then refuses to draft."""
+    cols = [c for c, on in (("e_start_day", True), ("e_end_day", show_end)) if on and c in src.plan.columns]
+    rows = src.plan.select("day", *cols).filter(pl.col("day") == day).unique()
+    if not cols or rows.height != 1:
+        if rows.height > 1:
+            raise ValueError(f"plan for {day}: the day's start or end level is not unique")
+        return PlanTargets(), InputRef(name="plan_targets")
+    r = rows.row(0, named=True)
+    vals = {
+        k: (None if r.get(c) is None else float(r[c]))
+        for k, c in (("e_start_mwh", "e_start_day"), ("e_end_mwh", "e_end_day"))
+        if c in cols
+    }
+    ref = InputRef(name="plan_targets", sha256=sha256_obj(vals), detail={"fields": cols})
+    return PlanTargets(**vals), ref
+
+
 # --------------------------------------------------------------------------- builder
 
 
@@ -487,6 +516,7 @@ def build_snapshot(
     fcr, fcr_ref = fcr_view(src, day, releases.get("fcr"))
     afrr, afrr_ref = afrr_view(src, day, releases.get("afrr"))
     com, com_ref = commitments_view(src, day, releases.get("fcr") is not None, releases.get("afrr") is not None)
+    targets, t_ref = targets_view(src, day, show_end=as_of >= rules.fcr_gate(day))
     vis = events.overlapping(as_of, cal.day_start_utc(day), cal.day_end_utc(day), asset_id=site_id)
     shown = [e for e in vis if e.kind in SHOWN_EVENT_KINDS]
     content = SnapshotContent(
@@ -500,6 +530,7 @@ def build_snapshot(
         fcr_results=fcr,
         afrr_results=afrr,
         commitments=com,
+        targets=targets,
         events=tuple(VisibleEvent(event_id=e.event_id, event=e) for e in shown),
     )
     da_ref = InputRef(
@@ -516,7 +547,7 @@ def build_snapshot(
         stage=stage.value,
         bess_commit=bess_commit,
         settings_sha256=settings_sha256,
-        inputs=(da_ref, fc_ref, models, q_ref, fcr_ref, afrr_ref, com_ref),
+        inputs=(da_ref, fc_ref, models, q_ref, fcr_ref, afrr_ref, com_ref, t_ref),
         events=tuple(e.event_id for e in vis),
         content_sha256=sha256_obj(content),
     )

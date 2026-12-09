@@ -34,3 +34,24 @@ readiness:
   window_days: 14                        # rolling gate-time backtest window, published days before D
   min_valid_days: 7                      # fewer scored days -> the error check is not evaluable
   max_mae_ratio: 1.10                    # XGB fails if its rolling MAE exceeds 1.10 x the seasonal-naive MAE
+
+# Draft solver (week 3): bess's stage-two re-solve of the day-ahead schedule with the FCR share and the accepted
+# aFRR MW fixed, on the forecast the readiness node chose.
+solver:
+  version: solver/1
+  time_limit_s: 30                       # past it the solve is "unsolved", not infeasible
+  mip_rel_gap: 1.0e-9                    # as bess
+  fcr_margin_h: 0.125                    # bess three_market.yaml (chosen by its margin step on development days)
+  day_end: plan_level                    # end at the candidate plan's day-end level (RL layer, decided at the FCR gate)
+
+# Independent validator (week 3): its own statement of the physical and reserve rules; any failed check vetoes.
+validator:
+  version: validator/1
+  tol_mw: 1.0e-6
+  tol_mwh: 1.0e-5
+  tol_eur: 1.0e-4
+  fcr_power_factor: 1.25                 # PQ-Bedingungen eq. 3.9
+  fcr_band:                              # hours of P_VL kept free at both ends of the storage (eq. 3.7, 3.8)
+    - {valid_from: null, hours: 0.25}    # v1.04 / v1.05
+    - {valid_from: 2026-10-07, hours: 0.3333333333333333}   # v1.06
+  afrr_energy_h: 1.0                     # 60-minute rule per direction

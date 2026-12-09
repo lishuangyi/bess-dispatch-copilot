@@ -29,7 +29,20 @@ Week 2 adds:
 
 See [docs/replay.md](docs/replay.md).
 
-The solver, the validator, approvals, the other nodes, the local models and the evaluation have not been built
+## Status: week 3 (in progress)
+
+Step A adds the draft solver and an independent validator ([docs/solver.md](docs/solver.md)):
+
+- the solver re-solves the day-ahead schedule on a snapshot, as bess's stage two does, with the FCR share and the
+  accepted aFRR MW fixed; it can also apply asset and operator limits;
+- the validator recomputes a plan from its powers and vetoes it if any rule fails. It shares no code with the
+  solver or the bess MILP.
+
+On every bess plan day from 2024-01-01 to 2026-11-22 (1057 days), the solver reproduces bess's candidate schedule
+on 1054 days. On the other 3 days its objective is equal or higher. The validator passes both plans on all 1057
+days.
+
+Approvals, the pre-gate exception node, the other nodes, the local models and the evaluation have not been built
 yet.
 
 ## Setup
@@ -45,6 +58,7 @@ The checks against real data need the artifacts that the pinned bess commands wr
 ```bash
 BESS_ARTIFACT_ROOT=/path/to/bess/checkout uv run pytest -q -m local_data
 BESS_ARTIFACT_ROOT=/path/to/bess/checkout uv run copilot replay --day 2026-03-10 --scenario evals/events/normal.yaml
+BESS_ARTIFACT_ROOT=/path/to/bess/checkout uv run copilot golden --start 2024-01-01 --end 2026-11-22
 ```
 
 Market data, models and results are never committed.
