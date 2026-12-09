@@ -368,3 +368,15 @@ def test_deadline_evidence_keeps_seconds():
     from copilot.nodes import forecast_readiness as fr
 
     assert fr._iso(dt.datetime(2026, 3, 9, 10, 40, 58, tzinfo=dt.UTC)) == "2026-03-09T10:40:58Z"
+
+
+def test_durable_mkdir_tolerates_a_parent_created_concurrently(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from copilot import replay as rp
+
+    real_exists = Path.exists
+    monkeypatch.setattr(Path, "exists", lambda self: False if self == tmp_path / "runs" else real_exists(self))
+    (tmp_path / "runs").mkdir()  # another replay got there first
+    rp._durable_mkdir(tmp_path / "runs" / "a")
+    assert (tmp_path / "runs" / "a").is_dir()

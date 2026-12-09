@@ -323,7 +323,7 @@ def _durable_mkdir(path: Path) -> None:
         missing.append(p)
         p = p.parent
     for d in reversed(missing):
-        d.mkdir()
+        d.mkdir(exist_ok=True)  # another replay may create a shared parent at the same time
         _fsync_dir(d.parent)
 
 
