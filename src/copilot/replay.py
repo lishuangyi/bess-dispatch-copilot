@@ -91,6 +91,9 @@ class Replay:
             for name in ("decisions.jsonl", "trace.jsonl", "events.jsonl"):
                 if (self.out_dir / name).exists():
                     raise FileExistsError(f"{self.out_dir / name} exists; replay into a fresh directory")
+            (self.out_dir / "snapshots").mkdir(exist_ok=True)
+            _fsync_dir(self.out_dir.parent)  # the new run directory and its snapshots/ entry are durable
+            _fsync_dir(self.out_dir)
             self.log: DecisionLog | None = DecisionLog(self.out_dir / "decisions.jsonl")
         else:
             self.log = None
@@ -311,7 +314,11 @@ def _durable_write(path: Path, text: str) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
-    fd = os.open(path.parent, os.O_RDONLY)
+    _fsync_dir(path.parent)
+
+
+def _fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:

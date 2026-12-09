@@ -46,7 +46,7 @@ CHECK_EVIDENCE = {"issued": (0,), "computed": (0,), "fresh": (1, 7), "complete":
 
 
 def _iso(t: dt.datetime) -> str:
-    return t.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%MZ")
+    return t.astimezone(dt.UTC).isoformat().replace("+00:00", "Z")
 
 
 REASON = {

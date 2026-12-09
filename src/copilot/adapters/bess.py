@@ -56,7 +56,9 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
     fc_id = f"xgb_forward_fold:{sha256_file(model_file)[:16]}+{profile.get('forecast_shape', 'ffill')}"
     fcr = FCRPrices.load(artifact_path(a.fcr_results, root)).df.select(FCR_COLUMNS)
     afrr = pl.read_parquet(artifact_path(a.afrr_results, root), columns=list(AFRR_COLUMNS))
-    plan = pl.read_parquet(artifact_path(a.plan, root), columns=list(PLAN_COLUMNS))
+    plan_path = artifact_path(a.plan, root)
+    present = [c for c in PLAN_COLUMNS if c in pl.read_parquet_schema(plan_path)]  # each market's columns are
+    plan = pl.read_parquet(plan_path, columns=present)  # required only when its results are released
     return Sources(
         market=market,
         make_forecaster=make_forecaster,

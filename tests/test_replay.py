@@ -301,10 +301,12 @@ def test_a_foreign_copy_never_suppresses_our_event():
 
 
 def test_tied_copies_are_logged_in_the_same_order_whatever_the_script_order(tmp_path):
-    extra = [issue_event(D, berlin(D1, "07:45"), run_at=berlin(D1, "07:40"))]
+    """Two different payloads with the same processing key: only the content-hash tie-break orders them."""
+    extra = [issue_event(D, berlin(D1, "07:45"), run_at=berlin(D1, "07:40"), null_slots=(5,))]
     run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra, out=tmp_path / "a")
     run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra, out=tmp_path / "b", reverse=True)
-    assert (tmp_path / "a" / "events.jsonl").read_text() == (tmp_path / "b" / "events.jsonl").read_text()
+    a, b = ((tmp_path / x / "events.jsonl").read_text() for x in "ab")
+    assert a == b and a.count("conflict_rejected") == 2
 
 
 def test_a_plan_without_afrr_columns_still_freezes_when_afrr_is_not_released():
@@ -360,3 +362,9 @@ def test_hold_and_success_claims_cite_owner_deadline_and_slot_total():
     assert hold.evidence[11].value == "operator" and hold.evidence[12].value in claim.text
     ok = readiness(run())[0]
     assert 10 in ok.explanation[0].evidence and str(ok.evidence[10].value) in ok.explanation[0].text
+
+
+def test_deadline_evidence_keeps_seconds():
+    from copilot.nodes import forecast_readiness as fr
+
+    assert fr._iso(dt.datetime(2026, 3, 9, 10, 40, 58, tzinfo=dt.UTC)) == "2026-03-09T10:40:58Z"
