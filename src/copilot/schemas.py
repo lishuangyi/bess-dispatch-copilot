@@ -1,0 +1,280 @@
+"""Typed records of the duty agent: events, operator policy forms, decision records and snapshot manifests.
+
+Every timestamp is timezone-aware and stored in UTC. Models are frozen and reject unknown fields, so a record that
+validates today means the same thing when it is read back from the log.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
+
+SCHEMA_VERSION = "1"
+
+
+def _utc(t: dt.datetime) -> dt.datetime:
+    if t.tzinfo is None or t.utcoffset() is None:
+        raise ValueError("timestamps must be timezone-aware")
+    return t.astimezone(dt.UTC)
+
+
+UtcDatetime = Annotated[dt.datetime, AfterValidator(_utc)]
+Id = Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:\-]+$")]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class Frozen(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# --------------------------------------------------------------------------- events
+
+
+class EventKind(StrEnum):
+    MARKET_RESULT = "market_result"
+    OUTAGE_NOTICE = "outage_notice"
+    POLICY_FORM = "policy_form"
+
+
+# Fixed processing order of events that become available at the same instant: market facts first, then notices,
+# then operator input (an operator reacting to a notice is processed after it).
+EVENT_PRECEDENCE = {EventKind.MARKET_RESULT: 0, EventKind.OUTAGE_NOTICE: 1, EventKind.POLICY_FORM: 2}
+
+
+class OutageNoticePayload(Frozen):
+    """A synthetic outage or derate notice. `text` is untrusted data, never instructions."""
+
+    kind: Literal[EventKind.OUTAGE_NOTICE] = EventKind.OUTAGE_NOTICE
+    text: str = Field(max_length=4000)
+    asset_hint: str | None = None
+    available_mw: float | None = Field(default=None, ge=0)
+    period_start: UtcDatetime | None = None
+    period_end: UtcDatetime | None = None
+
+
+class MarketResultPayload(Frozen):
+    kind: Literal[EventKind.MARKET_RESULT] = EventKind.MARKET_RESULT
+    market: Literal["fcr", "afrr", "da"]
+    delivery_day: dt.date
+    data: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class Metric(StrEnum):
+    AVAILABLE_POWER = "available_power"
+    SOC_MIN = "soc_min"
+    SOC_MAX = "soc_max"
+    MAX_CYCLES = "max_cycles"
+
+
+UNITS = {Metric.AVAILABLE_POWER: "MW", Metric.SOC_MIN: "MWh", Metric.SOC_MAX: "MWh", Metric.MAX_CYCLES: "cycles/day"}
+
+
+class Role(StrEnum):
+    OPERATOR = "operator"
+    ASSET_MANAGER = "asset_manager"
+    TRADER = "trader"
+
+
+class PolicyForm(Frozen):
+    """A structured operator input. The free-text `note` is stored and shown but never applied automatically;
+    a proposed change from a note becomes a separate form only after a human confirms it."""
+
+    kind: Literal[EventKind.POLICY_FORM] = EventKind.POLICY_FORM
+    form_id: Id
+    version: int = Field(ge=1)
+    asset_id: Id
+    metric: Metric
+    basis: Literal["stored_charge", "discharge", "throughput"] | None = None
+    quantity: float = Field(ge=0)
+    unit: str
+    effective_from: UtcDatetime
+    effective_until: UtcDatetime
+    submitted_at: UtcDatetime
+    submitted_by: Role
+    note: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _check(self) -> PolicyForm:
+        if self.unit != UNITS[self.metric]:
+            raise ValueError(f"{self.metric} is given in {UNITS[self.metric]}, not {self.unit}")
+        if self.effective_until <= self.effective_from:
+            raise ValueError("effective_until must be after effective_from")
+        if (self.metric == Metric.MAX_CYCLES) != (self.basis is not None):
+            raise ValueError("basis is required for max_cycles and only for it")
+        return self
+
+
+EventPayload = Annotated[OutageNoticePayload | MarketResultPayload | PolicyForm, Field(discriminator="kind")]
+
+
+class Event(Frozen):
+    """A fact the agent may learn. It is visible from `available_at` on; it concerns the world from `effective_at`.
+
+    (source, dedupe_key) names one fact; `version` numbers its revisions. A higher version supersedes a lower one
+    once both are available; `retracted` withdraws the fact."""
+
+    source: Id
+    dedupe_key: Id
+    version: int = Field(ge=1)
+    asset_id: Id | None = None
+    available_at: UtcDatetime
+    effective_at: UtcDatetime
+    effective_until: UtcDatetime | None = None
+    retracted: bool = False
+    payload: EventPayload
+
+    @property
+    def kind(self) -> EventKind:
+        return EventKind(self.payload.kind)
+
+    @property
+    def fact_key(self) -> tuple[str, str]:
+        return (self.source, self.dedupe_key)
+
+    @property
+    def event_id(self) -> str:
+        return f"{self.source}:{self.dedupe_key}:v{self.version}"
+
+    @model_validator(mode="after")
+    def _check(self) -> Event:
+        if self.effective_until is not None and self.effective_until <= self.effective_at:
+            raise ValueError("effective_until must be after effective_at")
+        return self
+
+
+# --------------------------------------------------------------------------- decision records
+
+
+class Node(StrEnum):
+    FORECAST_READINESS = "forecast_readiness"
+    NOTICE_TRIAGE = "notice_triage"
+    PRE_GATE_EXCEPTION = "pre_gate_exception"
+    DRAFT_APPROVAL = "draft_approval"
+    RECONCILIATION = "reconciliation"
+
+
+class ApprovalStatus(StrEnum):
+    NOT_REQUIRED = "not_required"
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+
+
+class Check(Frozen):
+    name: Id
+    passed: bool
+    detail: str = ""
+
+
+class OptionEvaluated(Frozen):
+    option_id: Id
+    checks: tuple[Check, ...] = ()
+    objective_eur: float | None = None
+
+
+class EvidenceRef(Frozen):
+    """A value the decision relied on: a field path in the snapshot, optional slot, the value and its unit."""
+
+    path: str = Field(min_length=1, max_length=256)
+    slot: int | None = Field(default=None, ge=0)
+    value: JsonValue = None
+    unit: str | None = None
+
+
+class Claim(Frozen):
+    """One explanation sentence, tied to the evidence it rests on (indices into `evidence`)."""
+
+    text: str = Field(max_length=500)
+    evidence: tuple[int, ...] = ()
+
+
+class Approval(Frozen):
+    status: ApprovalStatus
+    role: Role | None = None
+    expires_at: UtcDatetime | None = None
+    decided_at: UtcDatetime | None = None
+    plan_hash: Sha256 | None = None  # an approval binds one plan and one input snapshot
+    snapshot_hash: Sha256 | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Approval:
+        if self.status != ApprovalStatus.NOT_REQUIRED and (self.role is None or self.snapshot_hash is None):
+            raise ValueError("an approval needs a role and the snapshot it binds")
+        if self.status in (ApprovalStatus.APPROVED, ApprovalStatus.REJECTED) and self.decided_at is None:
+            raise ValueError("an approved or rejected record needs decided_at")
+        return self
+
+
+class Versions(Frozen):
+    copilot: str
+    bess_commit: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    rules: str
+    policy: str | None = None
+    model: str | None = None
+
+
+class DecisionRecord(Frozen):
+    """One append-only decision. A status change is a new record naming `prior_record_id`; nothing is rewritten.
+    `prev_record_hash` and `record_hash` are set by the decision log when the record is appended."""
+
+    schema_version: Literal["1"] = SCHEMA_VERSION
+    record_id: Id
+    prior_record_id: Id | None = None
+    node: Node
+    site_id: Id
+    delivery_day: dt.date
+    trigger: str = Field(min_length=1, max_length=256)
+    as_of: UtcDatetime
+    options: tuple[OptionEvaluated, ...] = ()
+    choice: str = Field(min_length=1, max_length=64)
+    reason_codes: tuple[Id, ...] = ()
+    missing_fields: tuple[str, ...] = ()
+    evidence: tuple[EvidenceRef, ...] = ()
+    explanation: tuple[Claim, ...] = ()
+    snapshot_hash: Sha256
+    plan_hash: Sha256 | None = None
+    versions: Versions
+    approval: Approval
+    prev_record_hash: Sha256 | None = None
+    record_hash: Sha256 | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> DecisionRecord:
+        for c in self.explanation:
+            if any(i >= len(self.evidence) for i in c.evidence):
+                raise ValueError("a claim cites evidence that is not in the record")
+        if self.approval.snapshot_hash not in (None, self.snapshot_hash):
+            raise ValueError("the approval binds a different snapshot than the record")
+        if self.approval.plan_hash not in (None, self.plan_hash):
+            raise ValueError("the approval binds a different plan than the record")
+        return self
+
+
+# --------------------------------------------------------------------------- snapshot manifest
+
+
+class InputRef(Frozen):
+    """One input as the snapshot saw it: its name, the cut-off applied and a hash of the visible projection."""
+
+    name: Id
+    cutoff_utc: UtcDatetime | None = None
+    released_at: UtcDatetime | None = None
+    sha256: Sha256 | None = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class SnapshotManifest(Frozen):
+    schema_version: Literal["1"] = SCHEMA_VERSION
+    site_id: Id
+    delivery_day: dt.date
+    as_of: UtcDatetime
+    stage: str
+    bess_commit: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    settings_sha256: Sha256
+    inputs: tuple[InputRef, ...]
+    events: tuple[str, ...]  # visible event ids (source:key:vN), in processing order
+    content_sha256: Sha256  # hash of the snapshot content this manifest describes

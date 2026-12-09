@@ -1,0 +1,60 @@
+"""Opt-in checks against the real bess artifacts (set BESS_ARTIFACT_ROOT; skipped in CI)."""
+
+import datetime as dt
+import os
+
+import numpy as np
+import pytest
+from bess.core import calendar as cal
+
+from copilot.events import EventStore
+from copilot.settings import ARTIFACT_ENV, SiteSettings
+
+pytestmark = pytest.mark.local_data
+
+if not os.environ.get(ARTIFACT_ENV):
+    pytest.skip(f"{ARTIFACT_ENV} not set", allow_module_level=True)
+
+
+@pytest.fixture(scope="module")
+def env():
+    from copilot.adapters.bess import load_sources, settings_sha256
+
+    s = SiteSettings.load()
+    return s, load_sources(s), settings_sha256(s)
+
+
+def snap(env, day, hhmm):
+    from copilot.snapshot import build_snapshot
+
+    s, src, sh = env
+    h, m = (int(x) for x in hhmm.split(":"))
+    as_of = dt.datetime.combine(day - dt.timedelta(days=1), dt.time(h, m), tzinfo=cal.ZONE)
+    return build_snapshot(
+        site_id=s.site_id,
+        day=day,
+        as_of=as_of,
+        src=src,
+        release=s.release,
+        events=EventStore(),
+        bess_commit=s.bess_commit,
+        settings_sha256=sh,
+    )
+
+
+@pytest.mark.parametrize(
+    "day,steps", [(dt.date(2026, 3, 10), 96), (dt.date(2026, 3, 29), 92), (dt.date(2026, 10, 25), 100)]
+)
+def test_forecast_is_ready_from_0800_and_equal_to_the_gate_forecast(env, day, steps):
+    a, b = snap(env, day, "08:00").content.forecast, snap(env, day, "12:00").content.forecast
+    assert a.status == b.status == "ok" and len(a.rows) == steps
+    assert np.array_equal([r.forecast_eur_mwh for r in a.rows], [r.forecast_eur_mwh for r in b.rows])
+
+
+def test_commitments_of_a_replay_day(env):
+    c = snap(env, dt.date(2026, 3, 10), "11:10").content
+    assert c.fcr_results.status == c.afrr_results.status == "released"
+    assert len(c.commitments) == 6
+    for b in c.commitments:
+        assert 0 <= b.fcr_share <= 1 and b.afrr_pos_mw >= 0 and b.afrr_neg_mw >= 0
+        assert b.fcr_share + b.afrr_pos_mw <= 1.0 + 1e-9 and b.fcr_share + b.afrr_neg_mw <= 1.0 + 1e-9

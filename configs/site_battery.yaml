@@ -1,0 +1,23 @@
+# Site and data settings of the battery duty agent (week 1: as-of snapshots only).
+# Every path below is relative to $BESS_ARTIFACT_ROOT, the directory that holds the artifacts the pinned bess
+# commands write (data/, models/, results/). Nothing machine-specific is committed.
+site_id: BESS-01
+market_id: de_lu                         # entry of configs/bess/markets.yaml
+bess_profile: bess/isea.yaml             # forecaster settings (forecast_shape); relative to configs/
+bess_commit: 8bcfb47c9898f1cfa44a143c84e927603e89ed4d
+
+artifacts:
+  prices_dir: data                       # prices_hour.parquet, prices_quarterhour.parquet
+  forecaster: models/v2/xgb_forward_fold.pkl
+  fcr_results: data/fcr/fcr_capacity_de.parquet
+  afrr_results: data/afrr/afrr_capacity_de.parquet
+  plan: results/three_market/plans/rl_fqi.parquet   # the three-market candidate plan (FQI day-end layer)
+
+# When each input becomes visible to the agent (local time on D-1, Europe/Berlin).
+release:
+  da_gate_local: "12:00"
+  da_publication_local: "13:00"          # bess's conservative publication time of D's DA prices
+  fcr_gate_local: "08:00"
+  fcr_results_local: "08:30"             # nominal; the cached tender timestamps are not reliable (docs/as_of.md)
+  afrr_gate_local: "09:00"
+  afrr_results_local: "10:00"            # bess planning assumption; no timestamp in the published results

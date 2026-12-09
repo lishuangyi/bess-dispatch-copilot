@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bess-dispatch-copilot"
+version = "0.1.0"
+description = "A clock- and event-driven duty agent for a battery on German FCR, aFRR and day-ahead markets, evaluated by replaying historical delivery days"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "bess-da-arbitrage==0.5.0",
+    "pydantic>=2.7,<3",
+    "polars>=1.0",
+    "pyyaml>=6",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv.sources]
+# Pinned base: github.com/lishuangyi/bess-da-arbitrage v0.5.0
+bess-da-arbitrage = { git = "https://github.com/lishuangyi/bess-da-arbitrage", rev = "8bcfb47c9898f1cfa44a143c84e927603e89ed4d" }
+
+[tool.uv]
+# Same versions as the upstream uv.lock at the pinned commit, so the forecaster and the plans behave as released.
+constraint-dependencies = [
+    "numpy==2.5.5",
+    "polars==2.2.0",
+    "scipy==1.18.1",
+    "xgboost==3.4.1",
+    "scikit-learn==1.9.1",
+    "holidays==0.109",
+    "joblib==1.6.0",
+    "pyyaml==6.0.4",
+    "requests==2.34.2",
+    "fastexcel==0.21.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = ["local_data: needs the downloaded bess artifacts under $BESS_ARTIFACT_ROOT (skipped otherwise)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DTZ"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["DTZ001"]   # tests build naive datetimes on purpose, to check they are rejected

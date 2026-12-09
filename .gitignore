@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+
+# environments and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# local artifacts: market data, models, results and run logs are never committed
+data/
+models/
+results/
+runs/
+*.gguf
+*.parquet
+!tests/fixtures/**/*.parquet
