@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"  # 2: escalation replaces missing_fields; forecast_issued events
 
 
 def _utc(t: dt.datetime) -> dt.datetime:
@@ -253,7 +253,7 @@ class DecisionRecord(Frozen):
     """One append-only decision. A status change is a new record naming `prior_record_id`; nothing is rewritten.
     `prev_record_hash` and `record_hash` are set by the decision log when the record is appended."""
 
-    schema_version: Literal["1"] = SCHEMA_VERSION
+    schema_version: Literal["2"] = SCHEMA_VERSION
     record_id: Id
     prior_record_id: Id | None = None
     node: Node
@@ -300,7 +300,7 @@ class InputRef(Frozen):
 
 
 class SnapshotManifest(Frozen):
-    schema_version: Literal["1"] = SCHEMA_VERSION
+    schema_version: Literal["2"] = SCHEMA_VERSION
     site_id: Id
     delivery_day: dt.date
     as_of: UtcDatetime

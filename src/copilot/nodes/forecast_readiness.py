@@ -41,6 +41,8 @@ from copilot.snapshot import ForecastView, Snapshot
 
 USE_XGB, FALLBACK, HOLD = "use_xgb", "fallback_naive", "hold"
 FINAL = (USE_XGB, FALLBACK)
+# evidence indices (see decide) that support each XGB check
+CHECK_EVIDENCE = {"issued": (0,), "computed": (0,), "fresh": (1, 7), "complete": (2,), "rolling_error": (3, 4, 8, 9)}
 REASON = {
     "issued": "FORECAST_LATE",
     "computed": "FORECAST_UNAVAILABLE",
@@ -137,6 +139,9 @@ def decide(ctx: Context) -> DecisionRecord | None:
         EvidenceRef(path="quality.mae_naive_eur_mwh", value=q.mae_naive_eur_mwh, unit="EUR/MWh"),
         EvidenceRef(path="naive.status", value=nv.status),
         EvidenceRef(path="naive.rows", value=_missing(nv) if nv.rows else nv.expected_slots, unit="slots missing"),
+        EvidenceRef(path="forecast.prev_day_complete", value=fc.prev_day_complete),
+        EvidenceRef(path="quality.scored_days", value=len(q.scored_days), unit="days"),
+        EvidenceRef(path="rules.max_mae_ratio", value=ctx.rules.max_mae_ratio),
     )
     claims = _claims(choice, failed, fc, q, ctx)
     escalation = None
@@ -173,21 +178,23 @@ def _claims(choice: str, failed: list[str], fc: ForecastView, q, ctx: Context) -
             Claim(
                 text=f"Use the XGB forecast: issued with prices through {fc.last_published_day}, "
                 f"all {fc.expected_slots} slots present.",
-                evidence=(0, 1, 2),
+                evidence=(0, 1, 2, 7),
             )
         )
     else:
         out.append(
             Claim(
-                text="The XGB forecast is not usable: " + ", ".join(REASON[f] for f in failed) + ".", evidence=(0, 1, 2)
+                text="The XGB forecast is not usable: " + ", ".join(REASON[f] for f in failed) + ".",
+                evidence=tuple(sorted({i for f in failed for i in CHECK_EVIDENCE[f]})),
             )
         )
     if q.status == "ok":
         out.append(
             Claim(
                 text=f"Rolling gate-time MAE {q.mae_xgb_eur_mwh:.1f} EUR/MWh against {q.mae_naive_eur_mwh:.1f} "
-                f"EUR/MWh for the seasonal-naive forecast over {len(q.scored_days)} days.",
-                evidence=(3, 4),
+                f"EUR/MWh for the seasonal-naive forecast over {len(q.scored_days)} days "
+                f"(limit x{ctx.rules.max_mae_ratio:.2f}).",
+                evidence=(3, 4, 8, 9),
             )
         )
     if choice == FALLBACK:

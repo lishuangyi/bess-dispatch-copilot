@@ -87,3 +87,13 @@ def test_reopened_log_continues_the_chain(tmp_path):
     second = DecisionLog(p).append(rec("r2"))
     assert second.prev_record_hash == first.record_hash
     assert len(DecisionLog(p).records()) == 2
+
+
+def test_a_log_of_another_schema_version_is_refused_clearly(tmp_path):
+    p = tmp_path / "d.jsonl"
+    DecisionLog(p).append(rec("r1"))
+    d = json.loads(p.read_text())
+    d["schema_version"] = "1"
+    p.write_text(json.dumps(d) + "\n")
+    with pytest.raises(LogIntegrityError, match="schema version '1'"):
+        DecisionLog(p)

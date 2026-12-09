@@ -16,6 +16,7 @@ or NO_BID is recorded when there is none (always the case until drafts exist in 
 from __future__ import annotations
 
 import datetime as dt
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from bess.core import calendar as cal
 from copilot import __version__
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
-from copilot.hashing import canonical_json
+from copilot.hashing import canonical_json, sha256_obj
 from copilot.nodes import forecast_readiness as fr
 from copilot.schemas import (
     CLOCK_PRECEDENCE,
@@ -87,7 +88,7 @@ class Replay:
         self.out_dir = Path(out_dir) if out_dir else None
         if self.out_dir:
             self.out_dir.mkdir(parents=True, exist_ok=True)
-            for name in ("decisions.jsonl", "trace.jsonl"):
+            for name in ("decisions.jsonl", "trace.jsonl", "events.jsonl"):
                 if (self.out_dir / name).exists():
                     raise FileExistsError(f"{self.out_dir / name} exists; replay into a fresh directory")
             self.log: DecisionLog | None = DecisionLog(self.out_dir / "decisions.jsonl")
@@ -96,9 +97,11 @@ class Replay:
         self.store = EventStore()
         self.records: list[DecisionRecord] = []
         self.trace: list[dict] = []
+        self.event_log: list[dict] = []  # every delivered event with its payload and what happened to it
         self.snapshots: dict[str, Snapshot] = {}
         self.counter: dict[str, int] = {}
         self.frozen = False
+        self.rejected: set[str] = set()
 
     # ----------------------------------------------------------------- helpers
 
@@ -113,9 +116,13 @@ class Replay:
     def _note(self, at: dt.datetime, item: str, action: str, **kw) -> None:
         self.trace.append({"at": at, "item": item, "action": action, **kw})
 
+    def _seen(self, e: Event, action: str, **kw) -> None:
+        self._note(e.available_at, e.event_id, action, **kw)
+        self.event_log.append({"action": action, "event": e.model_dump(mode="json")})
+
     def _releases(self, at: dt.datetime) -> dict[str, dt.datetime | None]:
         out: dict[str, dt.datetime | None] = {"fcr": None, "afrr": None}
-        for e in self.store.visible(at):
+        for e in self.store.visible(at, asset_id=self.s.site_id):
             if e.kind == EventKind.MARKET_RESULT and e.payload.delivery_day == self.day:  # type: ignore[union-attr]
                 out[e.payload.market] = e.available_at  # type: ignore[union-attr]
         return out
@@ -136,11 +143,14 @@ class Replay:
 
     def _append(self, rec: DecisionRecord, snap: Snapshot) -> None:
         if self.log is not None:
-            rec = self.log.append(rec)
+            # the snapshot is on disk before the record that cites it
             path = self.out_dir / "snapshots" / f"{snap.sha256}.json"  # type: ignore[operator]
             if not path.exists():
                 path.parent.mkdir(exist_ok=True)
-                path.write_text(canonical_json(snap) + "\n", encoding="utf-8")
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(canonical_json(snap) + "\n", encoding="utf-8")
+                os.replace(tmp, path)
+            rec = self.log.append(rec)
         self.records.append(rec)
         self.snapshots[snap.sha256] = snap
 
@@ -218,33 +228,36 @@ class Replay:
     def _event(self, e: Event) -> None:
         at, item = e.available_at, e.event_id
         if self.frozen:
-            self.store_post_gate(e)
+            self._seen(e, "after_gate", note="kept for reconciliation (week 4)")
+            return
+        if e.asset_id not in (None, self.s.site_id):
+            self._seen(e, "other_site")
+            return
+        if item in self.rejected:
+            self._seen(e, "conflict_rejected", detail="conflicting copies delivered at the same instant")
             return
         before = {x.fact_key: x for x in self.store.visible(at)}.get(e.fact_key)
         before_ver = max((x.version for x in self.store.versions(e.fact_key)), default=0)
         try:
             added = self.store.add(e)
         except EventConflict as err:
-            self._note(at, item, "conflict_rejected", detail=str(err))
+            self._seen(e, "conflict_rejected", detail=str(err))
             return
         if not added:
-            self._note(at, item, "duplicate_dropped")
+            self._seen(e, "duplicate_dropped")
             return
         if e.version < before_ver:
-            self._note(at, item, "superseded_on_arrival")
+            self._seen(e, "superseded_on_arrival")
             return
         after = {x.fact_key: x for x in self.store.visible(at)}.get(e.fact_key)
         change = "retracted" if e.retracted else ("revised" if before is not None else "new")
         if e.kind == EventKind.FORECAST_ISSUED and e.payload.delivery_day == self.day:  # type: ignore[union-attr]
-            self._note(at, item, change)
+            self._seen(e, change)
             self._readiness(at, f"event:{item}", at_deadline=at >= self._deadline())
         elif e.kind == EventKind.MARKET_RESULT:
-            self._note(at, item, change, effect="reserve results visible" if after else "reserve results withdrawn")
+            self._seen(e, change, effect="reserve results visible" if after else "reserve results withdrawn")
         else:
-            self._note(at, item, change, routed="notice_triage/form_intake (week 4)")
-
-    def store_post_gate(self, e: Event) -> None:
-        self._note(e.available_at, e.event_id, "after_gate", note="kept for reconciliation (week 4)")
+            self._seen(e, change, routed="notice_triage/form_intake (week 4)")
 
     def _deadline(self) -> dt.datetime:
         return cal.gate_closure_utc(self.day, self.s.clock.forecast_deadline_local)
@@ -258,6 +271,12 @@ class Replay:
             self._freeze(t.at)
 
     def run(self, events: list[Event]) -> ReplayResult:
+        # Copies of one event version delivered at the same instant with different content: the order between
+        # them is arbitrary, so neither is applied (a conflicting copy arriving later loses to the earlier one).
+        groups: dict[tuple, set[str]] = {}
+        for e in events:
+            groups.setdefault((e.event_id, e.available_at), set()).add(sha256_obj(e))
+        self.rejected = {eid for (eid, _), hashes in groups.items() if len(hashes) > 1}
         items: list[tuple[tuple, Tick | Event]] = [(t.key(), t) for t in clock_ticks(self.day, self.s)]
         items += [(processing_key(e), e) for e in events]
         for _, it in sorted(items, key=lambda x: x[0]):
@@ -266,9 +285,10 @@ class Replay:
             else:
                 self._event(it)
         if self.out_dir:
-            with open(self.out_dir / "trace.jsonl", "w", encoding="utf-8") as f:
-                for row in self.trace:
-                    f.write(canonical_json(row) + "\n")
+            for name, rows in (("trace.jsonl", self.trace), ("events.jsonl", self.event_log)):
+                with open(self.out_dir / name, "w", encoding="utf-8") as f:
+                    for row in rows:
+                        f.write(canonical_json(row) + "\n")
         return ReplayResult(records=self.records, trace=self.trace, snapshots=self.snapshots)
 
 
@@ -281,3 +301,21 @@ def replay_day(
     out_dir: Path | None = None,
 ) -> ReplayResult:
     return Replay(day, settings, src, settings_sha256, out_dir).run(events)
+
+
+def verify_run(out_dir: Path) -> list[DecisionRecord]:
+    """Check a replay directory: the decision log chain, and every cited snapshot against its hash."""
+    out_dir = Path(out_dir)
+    records = DecisionLog(out_dir / "decisions.jsonl").records()
+    for r in records:
+        path = out_dir / "snapshots" / f"{r.snapshot_hash}.json"
+        if not path.exists():
+            raise RunIntegrityError(f"{r.record_id} cites a missing snapshot {r.snapshot_hash}")
+        snap = Snapshot.model_validate_json(path.read_text(encoding="utf-8"))
+        if snap.sha256 != r.snapshot_hash or snap.manifest.content_sha256 != sha256_obj(snap.content):
+            raise RunIntegrityError(f"snapshot {r.snapshot_hash} does not match its hash")
+    return records
+
+
+class RunIntegrityError(RuntimeError):
+    pass

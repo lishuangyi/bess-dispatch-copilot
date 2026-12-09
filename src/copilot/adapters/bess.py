@@ -49,8 +49,8 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
     def make_forecaster():
         return gate_forecaster(profile, base, qh_start)
 
-    def training_cutoff(day):
-        fold = base.fold_days.get(day.year)  # the fold a decision for `day` uses (bess predicts with D's year)
+    def training_cutoff(decision_day):
+        fold = base.fold_days.get(decision_day.year)  # bess: fold of the year of last_known + 1
         return dt.date.fromisoformat(fold[1]) if fold else None
 
     fc_id = f"xgb_forward_fold:{sha256_file(model_file)[:16]}+{profile.get('forecast_shape', 'ffill')}"

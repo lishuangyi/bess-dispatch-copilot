@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from copilot.hashing import canonical_json, sha256_obj
-from copilot.schemas import DecisionRecord
+from copilot.schemas import SCHEMA_VERSION, DecisionRecord
 
 
 class LogIntegrityError(RuntimeError):
@@ -63,6 +63,11 @@ class DecisionLog:
         with open(self.path, encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 raw = json.loads(line)
+                if raw.get("schema_version") != SCHEMA_VERSION:
+                    raise LogIntegrityError(
+                        f"line {n}: schema version {raw.get('schema_version')!r} is not readable by this version "
+                        f"(expects {SCHEMA_VERSION!r})"
+                    )
                 if raw.get("record_hash") != _digest(raw):
                     raise LogIntegrityError(f"line {n}: record {raw.get('record_id')} was modified")
                 r = DecisionRecord.model_validate(raw)

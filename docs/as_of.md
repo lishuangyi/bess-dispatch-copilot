@@ -29,9 +29,17 @@ Snapshots are built from the events the replay has already processed, never from
 processing order, even at the same timestamp. Fault directives in `forecast_issued` events (injected empty
 slots) are applied by the snapshot and never shown to nodes.
 
-The backtest guards against in-sample scoring. A past day counts only if the model that forecast it was trained
-on data before that day: the forward-fold year's last history day comes from the model file. The model for D
-itself must also be trained on days before D, otherwise the snapshot refuses it.
+Both the forecast and the backtest check the training window of the model. bess picks the forward-fold model by
+the year after the last known price day, not by the delivery day. The model must have been trained only on days
+published by its information instant:
+
+- For the forecast of D, that instant is the job's `run_at`. A model that fails this check is refused.
+- For a backtest day X, that instant is X's gate. Days that fail the check are skipped.
+
+The last training day of each fold comes from the model file.
+
+Only released commitment fields are read from the plan. An unreleased aFRR field cannot affect a snapshot, even
+when it is malformed.
 
 ## Why not `forecast_day()`
 

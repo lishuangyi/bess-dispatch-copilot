@@ -1,11 +1,12 @@
 import datetime as dt
+import json
 
 import pytest
 from synthetic import LagForecaster, berlin, issue_event, market, sources
 
 from copilot.decision_log import DecisionLog
 from copilot.hashing import canonical_json, sha256_obj
-from copilot.replay import replay_day
+from copilot.replay import RunIntegrityError, replay_day, verify_run
 from copilot.scenario import Scenario, resolve_time
 from copilot.schemas import ApprovalStatus, Node, Role
 from copilot.settings import SiteSettings
@@ -116,10 +117,15 @@ def test_hold_escalates_then_a_later_forecast_resolves_it():
     assert any("not evaluable" in c.detail for c in use.options[0].checks)
 
 
-def test_explanations_cite_evidence():
+def test_explanations_cite_the_evidence_they_state():
     r = readiness(run(src=sources(forecaster=LagForecaster(bias=80.0))))[0]
-    assert r.explanation and all(c.evidence for c in r.explanation)
-    assert r.evidence[3].unit == "EUR/MWh" and r.evidence[3].value > r.evidence[4].value
+    first, mae = r.explanation[0], r.explanation[1]
+    assert "FORECAST_WORSE_THAN_NAIVE" in first.text and set(first.evidence) == {3, 4, 8, 9}
+    for i in mae.evidence:
+        v = r.evidence[i].value
+        assert (f"{v:.1f}" if isinstance(v, float) and i in (3, 4) else str(v) if i == 8 else f"{v:.2f}") in mae.text
+    late = readiness(run({"forecast": []}))[0]
+    assert late.explanation[0].evidence == (0,) and late.evidence[0].value == "not_issued"
 
 
 # --------------------------------------------------------------------------- revisions and duplicates
@@ -137,16 +143,34 @@ def test_revision_lifecycle_never_retriggers_on_stale_versions():
     assert ("forecast_job:xgb-2026-03-10:v1", "superseded_on_arrival") in actions
 
 
-def test_conflicting_duplicate_is_rejected_not_applied():
+@pytest.mark.parametrize("reverse", [False, True])
+def test_conflicting_copies_at_one_instant_are_both_rejected(reverse):
     extra = [issue_event(D, berlin(D1, "07:45"), run_at=berlin(D1, "07:40"), null_slots=(1,))]
+    res = run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra, reverse=reverse)
+    assert [t["action"] for t in res.trace].count("conflict_rejected") == 2
+    assert [(x.choice, x.reason_codes) for x in readiness(res)] == [("fallback_naive", ("FORECAST_LATE",))]
+
+
+def test_a_later_conflicting_copy_loses_to_the_earlier_one():
+    extra = [issue_event(D, berlin(D1, "08:00"), run_at=berlin(D1, "07:40"), null_slots=(1,))]
     res = run({"forecast": [{"at": "D-1 07:45", "run_at": "D-1 07:40"}]}, extra=extra)
+    assert [x.choice for x in readiness(res)] == ["use_xgb"]
     assert [t["action"] for t in res.trace].count("conflict_rejected") == 1
-    assert len(readiness(res)) == 1
 
 
-def test_retraction_is_a_state_change():
-    res = run({"forecast": [{"at": "D-1 07:45"}, {"at": "D-1 08:00", "version": 2, "retracted": True}]})
+def test_retraction_is_a_state_change_and_history_is_kept(tmp_path):
+    sc = {"forecast": [{"at": "D-1 07:45"}, {"at": "D-1 08:00", "version": 2, "retracted": True}]}
+    res = run(sc, out=tmp_path / "r")
     assert ("forecast_job:xgb-2026-03-10:v2", "retracted") in [(t["item"], t["action"]) for t in res.trace]
+    gate = res.snapshots[res.records[-1].snapshot_hash].content
+    assert gate.forecast.status == "not_issued"
+    rows = [json.loads(x) for x in (tmp_path / "r" / "events.jsonl").read_text().splitlines()]
+    kept = {
+        (r["event"]["version"], r["event"]["retracted"], r["action"])
+        for r in rows
+        if r["event"]["source"] == "forecast_job"
+    }
+    assert kept == {(1, False, "new"), (2, True, "retracted")}
 
 
 # --------------------------------------------------------------------------- determinism and leakage
@@ -200,3 +224,58 @@ def test_outputs_are_written_and_verifiable(tmp_path):
     assert (tmp_path / "run" / "trace.jsonl").read_text().count("\n") == len(res.trace)
     with pytest.raises(FileExistsError):
         run(out=tmp_path / "run")
+
+
+def test_verify_run_detects_a_changed_or_missing_snapshot(tmp_path):
+    res = run(out=tmp_path / "r")
+    assert len(verify_run(tmp_path / "r")) == len(res.records)
+    path = tmp_path / "r" / "snapshots" / f"{res.records[-1].snapshot_hash}.json"
+    path.write_text(path.read_text().replace(S.bess_commit, "f" * 40))
+    with pytest.raises(RunIntegrityError, match="does not match"):
+        verify_run(tmp_path / "r")
+    path.unlink()
+    with pytest.raises(RunIntegrityError, match="missing"):
+        verify_run(tmp_path / "r")
+
+
+# --------------------------------------------------------------------------- review fixes (Codex, week 2)
+
+
+class NoModel(LagForecaster):
+    def predict(self, day, info, resolution):
+        raise ValueError("no forward-fold model for year 2026, horizon 3")
+
+
+def test_a_missing_model_or_horizon_falls_back_instead_of_aborting():
+    res = run(src=sources(forecaster=NoModel()))
+    r = readiness(res)[0]
+    assert (r.choice, r.reason_codes) == ("fallback_naive", ("FORECAST_UNAVAILABLE",))
+    assert res.snapshots[r.snapshot_hash].content.quality.status == "insufficient_history"
+
+
+def test_unreleased_afrr_commitments_are_never_validated():
+    import polars as pl
+    from synthetic import plan_frame
+
+    plan = plan_frame((D,)).with_columns(
+        pl.when(pl.col("q") == 1).then(0.7).otherwise(pl.col("afrr_pos_mw")).alias("afrr_pos_mw")
+    )
+    res = run({"market_results": {"afrr": {"omit": True}}}, src=sources(plan=plan))
+    gate = res.snapshots[res.records[-1].snapshot_hash].content
+    assert gate.commitments[0].fcr_share == 0.8 and gate.commitments[0].afrr_pos_mw is None
+
+
+def test_a_job_run_before_the_training_data_was_published_is_refused():
+    from copilot.snapshot import LookAheadError
+
+    src = sources(forecaster=LagForecaster(horizon=2), training_cutoff=lambda d: D1)  # trained through D-1
+    with pytest.raises(LookAheadError, match="trained on later data"):
+        run({"forecast": [{"at": "D-1 07:45", "run_at": "D-2 12:00"}]}, src=src)
+    assert readiness(run(src=sources(training_cutoff=lambda d: D1)))[0].choice == "use_xgb"
+
+
+def test_events_for_another_site_are_ignored():
+    foreign = issue_event(D, berlin(D1, "07:45")).model_copy(update={"asset_id": "BESS-02"})
+    res = run({"forecast": []}, extra=[foreign])
+    assert [x.as_of for x in readiness(res)] == [berlin(D1, "10:30")]
+    assert ("forecast_job:xgb-2026-03-10:v1", "other_site") in [(t["item"], t["action"]) for t in res.trace]

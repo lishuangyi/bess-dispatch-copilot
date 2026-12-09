@@ -82,7 +82,9 @@ class Sources:
     fcr: pl.DataFrame  # FCR_COLUMNS, first tender, complete days
     afrr: pl.DataFrame  # AFRR_COLUMNS
     plan: pl.DataFrame  # PLAN_COLUMNS of the candidate plan
-    training_cutoff: Callable[[dt.date], dt.date | None] = lambda day: None  # last training day of D's model
+    # Last training day of the model bess picks when the latest known day is d - 1 (bess selects the fold by the
+    # year of last_known + 1, not by the delivery day). None: unknown.
+    training_cutoff: Callable[[dt.date], dt.date | None] = lambda d: None
     make_naive: Callable[[], Forecaster] = SeasonalNaive
     cache: dict = field(default_factory=dict, compare=False, repr=False)
 
@@ -204,7 +206,8 @@ class Snapshot(Frozen):
 
     @property
     def sha256(self) -> str:
-        return self.manifest.content_sha256
+        """Identity of the snapshot: the hash of its manifest, which includes the content hash."""
+        return sha256_obj(self.manifest)
 
 
 # --------------------------------------------------------------------------- information sets
@@ -237,7 +240,7 @@ def resolution_of(day: dt.date, qh_start: dt.date) -> str:
 def _run(fc: Forecaster, day: dt.date, info: MarketData, res: str) -> tuple[np.ndarray | None, str | None]:
     try:
         y = np.asarray(fc.predict(day, info, res), dtype=float)
-    except RuntimeError as e:  # missing lag days or no fold for the year: never filled in
+    except (RuntimeError, ValueError, KeyError) as e:  # missing lags, fold or horizon: never filled in
         return None, str(e)[:300]
     if len(y) != cal.expected_steps(day, cal.RESOLUTION_HOURS[res]):
         return None, f"forecast has {len(y)} slots"
@@ -258,10 +261,10 @@ def _rows(day: dt.date, res: str, y: np.ndarray, null_slots=()) -> tuple[Forecas
     )
 
 
-def _check_training(src: Sources, day: dt.date) -> None:
-    cutoff = src.training_cutoff(day)
-    if cutoff is not None and cutoff >= day:
-        raise LookAheadError(f"the forecaster for {day} was trained on data up to {cutoff}")
+def _training_ok(src: Sources, last_known: dt.date) -> bool:
+    """The model used with information through `last_known` was trained only on days published by then."""
+    cutoff = src.training_cutoff(last_known + dt.timedelta(days=1))
+    return cutoff is None or cutoff <= last_known
 
 
 def forecast_view(
@@ -278,7 +281,8 @@ def forecast_view(
     last_day = last_published_day(p.run_at, publication_local)
     if cal.day_end_utc(last_day) > cal.day_start_utc(day):
         raise LookAheadError(f"prices of {day} were published before the forecast job ran")
-    _check_training(src, day)
+    if not _training_ok(src, last_day):
+        raise LookAheadError(f"the forecaster used with prices through {last_day} was trained on later data")
     meta = dict(
         issued_at=issue.available_at,
         info_at=p.run_at,
@@ -322,7 +326,7 @@ def _daily_errors(src: Sources, x: dt.date, rules: ReleaseRules, info_now: Marke
         res = resolution_of(x, src.qh_start)
         series = info_now.series(res)
         out = None
-        if series.is_complete(x) and (src.training_cutoff(x) or dt.date.min) < x:
+        if series.is_complete(x) and _training_ok(src, x - dt.timedelta(days=1)):
             info_x = info_at(src.market, rules.da_gate(x), rules.release.da_publication_local)
             yx, _ = _run(src.make_forecaster(), x, info_x, res)
             yn, _ = _run(src.make_naive(), x, info_x, res)
@@ -405,27 +409,19 @@ def commitments_view(
     blocks = block_of_steps(day, 0.25)
     if plan.height != len(blocks) or plan["q"].to_list() != list(range(len(blocks))):
         raise ValueError(f"plan for {day} has {plan.height} quarter hours, expected {len(blocks)}")
-    plan = plan.with_columns(pl.Series("block", blocks))
+    shown = [c for c, on in (("fcr_share", show_fcr), ("afrr_pos_mw", show_afrr), ("afrr_neg_mw", show_afrr)) if on]
+    plan = plan.select("q", *shown).with_columns(pl.Series("block", blocks))  # unreleased fields never read
     per_block = (
         plan.group_by("block")
-        .agg(
-            *[pl.col(c).n_unique().alias(f"n_{c}") for c in PLAN_COLUMNS[2:]],
-            *[pl.col(c).first() for c in PLAN_COLUMNS[2:]],
-        )
+        .agg(*[pl.col(c).n_unique().alias(f"n_{c}") for c in shown], *[pl.col(c).first() for c in shown])
         .sort("block")
     )
-    if any(per_block[f"n_{c}"].max() > 1 for c in PLAN_COLUMNS[2:]):
+    if any(per_block[f"n_{c}"].max() > 1 for c in shown):
         raise ValueError(f"plan for {day}: a commitment changes inside a block")
     out = tuple(
-        BlockCommitment(
-            block=int(r["block"]),
-            fcr_share=float(r["fcr_share"]) if show_fcr else None,
-            afrr_pos_mw=float(r["afrr_pos_mw"]) if show_afrr else None,
-            afrr_neg_mw=float(r["afrr_neg_mw"]) if show_afrr else None,
-        )
+        BlockCommitment(block=int(r["block"]), **{c: float(r[c]) for c in shown})
         for r in per_block.iter_rows(named=True)
     )
-    shown = [c for c, on in (("fcr_share", show_fcr), ("afrr_pos_mw", show_afrr), ("afrr_neg_mw", show_afrr)) if on]
     ref = InputRef(name="plan_commitments", sha256=sha256_frame(plan.select("q", *shown)), detail={"fields": shown})
     return out, ref
 
@@ -433,11 +429,11 @@ def commitments_view(
 # --------------------------------------------------------------------------- builder
 
 
-def forecast_issue(events: EventStore, as_of: dt.datetime, day: dt.date) -> Event | None:
-    """The latest processed forecast_issued event for `day`, if any."""
+def forecast_issue(events: EventStore, as_of: dt.datetime, day: dt.date, site_id: str) -> Event | None:
+    """The latest processed forecast_issued event for `day` (site-wide or for this site), if any."""
     found = [
         e
-        for e in events.visible(as_of)
+        for e in events.visible(as_of, asset_id=site_id)
         if e.kind == EventKind.FORECAST_ISSUED and e.payload.delivery_day == day  # type: ignore[union-attr]
     ]
     return found[-1] if found else None
@@ -478,7 +474,7 @@ def build_snapshot(
         if t is not None and t > as_of:
             raise LookAheadError(f"{m} results released at {t}, after {as_of}")
     info = info_at(src.market, as_of, pub)
-    fc, fc_ref = forecast_view(src, day, forecast_issue(events, as_of, day), pub)
+    fc, fc_ref = forecast_view(src, day, forecast_issue(events, as_of, day, site_id), pub)
     naive = naive_view(src, day, info, as_of, pub)
     quality, q_ref = quality_view(src, day, as_of, info, rules, rr)
     fcr, fcr_ref = fcr_view(src, day, releases.get("fcr"))
