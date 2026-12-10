@@ -109,6 +109,9 @@ class FormRules(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     limit_roles: tuple[Literal["operator", "asset_manager", "trader"], ...] = ("asset_manager", "operator")
+    intake_version: str = "form_intake/1"
+    note_method: str = "rules"  # "rules" (escalate every note) or a chat model key of notices.models
+    escalation_owner: Literal["operator", "asset_manager", "trader"] = "asset_manager"
 
 
 class ExceptionRules(BaseModel):

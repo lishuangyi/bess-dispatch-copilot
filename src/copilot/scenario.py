@@ -40,6 +40,7 @@ from copilot.schemas import (
     AssetStatusPayload,
     Event,
     ForecastIssuedPayload,
+    FormReviewPayload,
     MarketResultPayload,
     Metric,
     OutageNoticePayload,
@@ -85,6 +86,14 @@ class ApprovalSpec(_Strict):
     role: Role = Role.TRADER
     plan_hash: Sha256 | None = None
     snapshot_hash: Sha256 | None = None
+    comment: str | None = None
+
+
+class FormReviewSpec(_Strict):
+    at: str
+    proposal: Annotated[int, Field(ge=1)] | Literal["pending"] = "pending"
+    action: Literal["confirm", "reject"] = "confirm"
+    role: Role = Role.ASSET_MANAGER
     comment: str | None = None
 
 
@@ -186,6 +195,7 @@ class Scenario(_Strict):
     market_results: dict[str, ReleaseSpec] = Field(default_factory=dict)
     approvals: tuple[ApprovalSpec, ...] = ()
     events: tuple[EventSpec, ...] = ()
+    form_reviews: tuple[FormReviewSpec, ...] = ()
     da_result: DaResultSpec = DaResultSpec()
     settlement: SettlementSpec = SettlementSpec()
 
@@ -293,6 +303,22 @@ class Scenario(_Strict):
                         plan_hash=a.plan_hash,
                         snapshot_hash=a.snapshot_hash,
                         comment=a.comment,
+                    ),
+                )
+            )
+        for i, r in enumerate(self.form_reviews, start=1):
+            n = r.proposal if r.proposal == PENDING else f"{r.proposal:02d}"
+            out.append(
+                Event(
+                    source="operator_console",
+                    dedupe_key=f"form-review-{day}-{i}",
+                    version=1,
+                    asset_id=site_id,
+                    available_at=resolve_time(day, r.at),
+                    effective_at=start,
+                    effective_until=end,
+                    payload=FormReviewPayload(
+                        proposal_id=f"{site_id}:{day}:proposal:{n}", action=r.action, role=r.role, comment=r.comment
                     ),
                 )
             )

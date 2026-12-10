@@ -1,0 +1,9 @@
+name: form_note_confirmed
+description: At 10:40 the asset manager submits a 0.6 MW power limit for 20:00-22:00 on D (no reserve commitments there) with the note "Correction - the works last until 24:00." The rules reader escalates the note and the original plan is frozen. A model reader proposes effective_until 24:00; at 10:55 the asset manager confirms the pending proposal, which applies as form version 2 without the note; the exception node replans and the new draft is approved at 11:20 and frozen.
+approvals:
+  - {at: "D-1 10:30", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 10:40", from: "D 20:00", until: "D 22:00", metric: available_power, quantity: 0.6, role: asset_manager, note: "Correction - the works last until 24:00."}
+form_reviews:
+  - {at: "D-1 10:55", proposal: pending, action: confirm, role: asset_manager}

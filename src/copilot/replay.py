@@ -39,7 +39,7 @@ from pathlib import Path
 from bess.core import calendar as cal
 
 from copilot import __version__, world
-from copilot.classifiers import Classifier, RulesClassifier
+from copilot.classifiers import Classifier, RulesClassifier, RulesNoteReader
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
 from copilot.hashing import canonical_json, sha256_obj
@@ -47,6 +47,7 @@ from copilot.late_snapshot import build_late_snapshot
 from copilot.limits import limits_from_snapshot
 from copilot.nodes import draft_approval as da
 from copilot.nodes import forecast_readiness as fr
+from copilot.nodes import form_intake as fi
 from copilot.nodes import notice_triage as nt
 from copilot.nodes import pre_gate_exception as pge
 from copilot.nodes import reconciliation as rc
@@ -59,8 +60,10 @@ from copilot.schemas import (
     DecisionRecord,
     Event,
     EventKind,
+    FormReviewPayload,
     Node,
     OutageNoticePayload,
+    PolicyForm,
     Role,
     Versions,
 )
@@ -122,11 +125,14 @@ class Replay:
         classifier: Classifier | None = None,
         world_specs: tuple[DaResultSpec, SettlementSpec] | None = None,
         until: str = "settlement",
+        note_reader=None,
     ):
         if until not in ("gate", "settlement"):
             raise ValueError("until is 'gate' or 'settlement'")
         self.day, self.s, self.src, self.settings_sha = day, settings, src, settings_sha256
         self.classifier = classifier or RulesClassifier(settings.notices.site)
+        self.note_reader = note_reader or RulesNoteReader()
+        self.proposals: dict[str, dict] = {}  # proposal id -> form event, proposed form, record id, status
         self.world_specs = world_specs or (DaResultSpec(), SettlementSpec())
         self.until = until
         self.gate_record: DecisionRecord | None = None
@@ -501,6 +507,123 @@ class Replay:
         else:
             self._note(at, limit.event_id, "not_for_this_day")
 
+    def _intake(self, e: Event) -> None:
+        """Form intake: read the note; a proposal waits for a human to confirm it."""
+        p = e.payload
+        assert isinstance(p, PolicyForm)
+        at = e.available_at
+        ans = self.note_reader.read(p, self.day)
+        snap = self.snapshot(at)
+        pid = f"{self.s.site_id}:{self.day}:proposal:{len(self.proposals) + 1:02d}"
+        rid = self._next_id(Node.FORM_INTAKE)
+        out = fi.decide(
+            fi.Inputs(
+                record_id=rid,
+                site_id=self.s.site_id,
+                day=self.day,
+                trigger=f"event:{e.event_id}",
+                as_of=at,
+                snapshot_hash=snap.sha256,
+                versions=Versions(
+                    copilot=__version__,
+                    bess_commit=self.s.bess_commit,
+                    rules=self.s.forms.intake_version,
+                    model=ans.model,
+                ),
+                form_event_id=e.event_id,
+                form=p,
+                answer=ans,
+                rated_mw=self.battery.p_max_mw,
+                e_max_mwh=self.battery.e_max_mwh,
+                proposal_id=pid,
+                owner=Role(self.s.forms.escalation_owner),
+                respond_by=self._respond_by(at),
+                confirm_roles=tuple(self.s.forms.limit_roles),
+            )
+        )
+        self._append(out.record, snap)
+        if ans.method != "rules":
+            self._note(
+                at,
+                e.event_id,
+                "note_read",
+                method=ans.method,
+                answer=ans.action,
+                recorded=ans.recorded,
+                latency_s=ans.latency_s,
+                request=ans.request_sha256,
+            )
+        if out.new_form is not None:
+            self.proposals[pid] = {"event": e, "form": out.new_form, "record": rid, "status": "open"}
+
+    def _review(self, e: Event) -> None:
+        """A human confirms or rejects a note proposal; a confirmation applies it as a new form version."""
+        p = e.payload
+        assert isinstance(p, FormReviewPayload)
+        at = e.available_at
+        pid = p.proposal_id
+        if pid == f"{self.s.site_id}:{self.day}:proposal:{PENDING}":
+            open_ = [k for k, v in self.proposals.items() if v["status"] == "open"]
+            if not open_:
+                self._note(at, e.event_id, "nothing_pending", note="no open proposal to review")
+                return
+            pid = open_[-1]
+            self._note(at, e.event_id, "resolved", proposal=pid)
+        prop = self.proposals.get(pid)
+        reason = None
+        if prop is None:
+            reason = "UNKNOWN_PROPOSAL"
+        elif prop["status"] == "stale":
+            reason = "PROPOSAL_STALE"
+        elif prop["status"] != "open":
+            reason = "ALREADY_DECIDED"
+        elif p.role.value not in self.s.forms.limit_roles:
+            reason = "ROLE_NOT_ALLOWED"
+        snap = self.snapshot(at)
+        common = dict(
+            record_id=self._next_id(Node.FORM_INTAKE),
+            site_id=self.s.site_id,
+            day=self.day,
+            trigger=f"event:{e.event_id}",
+            as_of=at,
+            snapshot_hash=snap.sha256,
+            versions=self._versions(self.s.forms.intake_version),
+            proposal_id=pid,
+            role=p.role,
+            prior_record_id=prop["record"] if prop else None,
+        )
+        if reason is not None:
+            self._append(fi.review_record(choice=fi.REFUSED, reason=reason, new_event_id=None, **common), snap)
+            return
+        if p.action == "reject":
+            prop["status"] = "rejected"
+            self._append(
+                fi.review_record(choice=fi.REJECTED, reason="REJECTED_BY_HUMAN", new_event_id=None, **common), snap
+            )
+            return
+        src_e = prop["event"]
+        version = max(v.version for v in self.store.versions(src_e.fact_key)) + 1
+        form = prop["form"].model_copy(update={"version": version, "submitted_at": at, "submitted_by": p.role})
+        new = Event(
+            source=src_e.source,
+            dedupe_key=src_e.dedupe_key,
+            version=version,
+            asset_id=src_e.asset_id,
+            available_at=at,
+            effective_at=form.effective_from,
+            effective_until=form.effective_until,
+            payload=form,
+        )
+        self.store.add(new)
+        prop["status"] = "confirmed"
+        self._seen(new, "confirmed_from_note", proposal=pid)
+        self._append(
+            fi.review_record(choice=fi.CONFIRMED, reason="CONFIRMED_BY_HUMAN", new_event_id=new.event_id, **common),
+            snap,
+        )
+        if self._concerns_day(new, src_e):
+            self._exception(at, f"event:{new.event_id}")
+
     def _approval(self, e: Event) -> None:
         p = e.payload
         assert isinstance(p, ApprovalActionPayload)
@@ -700,9 +823,19 @@ class Replay:
         elif e.kind == EventKind.APPROVAL_ACTION:
             self._seen(e, change)
             self._approval(e)
+        elif e.kind == EventKind.FORM_REVIEW:
+            self._seen(e, change)
+            self._review(e)
         elif e.kind in (EventKind.ASSET_STATUS, EventKind.POLICY_FORM):
             self._seen(e, change)
+            if e.kind == EventKind.POLICY_FORM:
+                for prop in self.proposals.values():
+                    if prop["event"].fact_key == e.fact_key and prop["status"] == "open":
+                        prop["status"] = "stale"  # the operator revised the form after the proposal
             if self._concerns_day(e, before):
+                p = e.payload
+                if e.kind == EventKind.POLICY_FORM and not e.retracted and p.note and p.asset_id == self.s.site_id:  # type: ignore[union-attr]
+                    self._intake(e)
                 self._exception(at, f"event:{item}")
             else:
                 self._note(at, item, "not_for_this_day")
@@ -796,10 +929,11 @@ def replay_day(
     classifier: Classifier | None = None,
     world_specs: tuple[DaResultSpec, SettlementSpec] | None = None,
     until: str = "settlement",
+    note_reader=None,
 ) -> ReplayResult:
     """Replay `day`. until="settlement" (default) runs through the simulated DA result and settlement and their
     reconciliation; until="gate" stops after the gate-freeze record."""
-    return Replay(day, settings, src, settings_sha256, out_dir, classifier, world_specs, until).run(events)
+    return Replay(day, settings, src, settings_sha256, out_dir, classifier, world_specs, until, note_reader).run(events)
 
 
 def _durable_write(path: Path, text: str) -> None:

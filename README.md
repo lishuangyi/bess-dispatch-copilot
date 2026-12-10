@@ -82,7 +82,12 @@ ledger checks both against the frozen draft, slot by slot in UTC, and records `C
 On 66 bess plan days of 2026, the ledger's FCR payment equals bess's own settlement on every day with FCR. Its DA
 cash equals bess's on the 64 days where the frozen plan is bess's.
 
-Form-note reading and the evaluation have not been built yet.
+Form intake ([docs/form_intake.md](docs/form_intake.md)) reads a policy form's free-text note. The rules baseline
+escalates every note. Qwen3.5-4B proposes a field diff, which code checks and a human confirms before it applies as a
+new form version. On 14 dev forms, the rules baseline gets 6 right and Qwen gets 12, with no unsafe proposal. The
+prompt was tuned on the same set, so 12/14 is optimistic.
+
+The scored evaluation over scripted dev days has not been built yet.
 
 ## Setup
 

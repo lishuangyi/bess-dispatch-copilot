@@ -43,6 +43,7 @@ class EventKind(StrEnum):
     APPROVAL_ACTION = "approval_action"
     DA_RESULT = "da_result"
     SETTLEMENT = "settlement"
+    FORM_REVIEW = "form_review"
 
 
 # Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
@@ -59,6 +60,7 @@ EVENT_PRECEDENCE = {
     EventKind.OUTAGE_NOTICE: 3,
     EventKind.POLICY_FORM: 4,
     EventKind.APPROVAL_ACTION: 5,
+    EventKind.FORM_REVIEW: 5,
 }
 
 
@@ -190,6 +192,17 @@ class ApprovalActionPayload(Frozen):
     comment: str | None = Field(default=None, max_length=500)
 
 
+class FormReviewPayload(Frozen):
+    """A human confirms or rejects a proposal read from a form's note. `proposal_id` may end in ":pending" (the
+    proposal open when the action is processed). `comment` is untrusted text, stored and never interpreted."""
+
+    kind: Literal[EventKind.FORM_REVIEW] = EventKind.FORM_REVIEW
+    proposal_id: Id
+    action: Literal["confirm", "reject"]
+    role: Role
+    comment: str | None = Field(default=None, max_length=500)
+
+
 class DaAward(Frozen):
     delivery_start_utc: UtcDatetime
     net_mw: float  # awarded position: + sells (discharge), - buys (charge)
@@ -238,7 +251,8 @@ EventPayload = Annotated[
     | PolicyForm
     | ApprovalActionPayload
     | DaResultPayload
-    | SettlementPayload,
+    | SettlementPayload
+    | FormReviewPayload,
     Field(discriminator="kind"),
 ]
 
@@ -291,6 +305,7 @@ class Node(StrEnum):
     PRE_GATE_EXCEPTION = "pre_gate_exception"
     DRAFT_APPROVAL = "draft_approval"
     RECONCILIATION = "reconciliation"
+    FORM_INTAKE = "form_intake"  # reading a form's note: part of form intake, not one of the five decision nodes
 
 
 class ApprovalStatus(StrEnum):

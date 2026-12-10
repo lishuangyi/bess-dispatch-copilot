@@ -66,6 +66,9 @@ approval:
 # Operator policy forms that apply as limits (week 3). A form with a note is escalated, never applied (brief 3.4).
 forms:
   limit_roles: [asset_manager, operator]
+  intake_version: form_intake/1
+  note_method: rules                     # rules (escalate every note) | qwen (proposes a diff for a human)
+  escalation_owner: asset_manager
 
 # Pre-gate exception node (week 3, rules baseline).
 exception:

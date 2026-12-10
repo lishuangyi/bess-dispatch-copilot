@@ -20,6 +20,7 @@ def _replay(args) -> None:
     day = dt.date.fromisoformat(args.day)
     scenario = Scenario.load(Path(args.scenario))
     clf = _classifier(settings, args)
+    notes = _note_reader(settings, args)
     out = Path(args.out) if args.out else Path("runs") / f"{day}_{scenario.name}"
     res = replay_day(
         day,
@@ -31,6 +32,7 @@ def _replay(args) -> None:
         classifier=clf,
         world_specs=(scenario.da_result, scenario.settlement),
         until=args.until,
+        note_reader=notes,
     )
     print(f"{day} {scenario.name}: {len(res.records)} decisions, {len(res.trace)} trace rows -> {out}")
     for r in res.records:
@@ -43,6 +45,18 @@ def _classifier(settings: SiteSettings, args):
     method = args.triage or settings.notices.method
     rec = Path(args.recording) if args.recording else Path("results") / "recordings" / f"triage_{method}.jsonl"
     return make_classifier(settings.notices, method, rec, args.model_mode)
+
+
+def _note_reader(settings: SiteSettings, args):
+    from copilot.classifiers import make_note_reader
+
+    method = getattr(args, "notes", None) or settings.forms.note_method
+    rec = (
+        Path(args.recording_notes)
+        if getattr(args, "recording_notes", None)
+        else (Path("results") / "recordings" / f"notes_{method}.jsonl")
+    )
+    return make_note_reader(settings.forms, settings.notices, method, rec, args.model_mode)
 
 
 def _triage_eval(args) -> None:
@@ -86,6 +100,40 @@ def _triage_eval(args) -> None:
         print(f"  live latency p50 {lat['p50']:.2f} s, p95 {lat['p95']:.2f} s over {lat['n']} calls")
 
 
+def _note_eval(args) -> None:
+    import json
+
+    from copilot.note_eval import NoteSet, read_one, summarise_notes
+    from copilot.solver import load_battery
+
+    settings = SiteSettings.load()
+    ns = NoteSet.load(Path(args.set))
+    reader = _note_reader(settings, args)
+    b = load_battery(settings.battery_file)
+    rows = [read_one(f, reader, b.p_max_mw, b.e_max_mwh) for f in ns.forms]
+    method = args.notes or settings.forms.note_method
+    summary = summarise_notes(rows) | {
+        "set": ns.name,
+        "set_version": ns.version,
+        "split": ns.split,
+        "method": method,
+        "model": getattr(reader, "model_id", None),
+    }
+    out = Path(args.out) if args.out else Path("results") / "notes" / f"{ns.name}_v{ns.version}_{method}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rows_out = [r.__dict__ | {"correct": r.correct, "error": r.error} for r in rows]
+    out.write_text(json.dumps({"summary": summary, "rows": rows_out}, indent=1, default=str) + "\n", encoding="utf-8")
+    lo, hi = summary["accuracy_wilson95"]
+    print(
+        f"{ns.name} v{ns.version} ({ns.split}), {method}: {summary['correct']}/{summary['n']} correct "
+        f"[{lo:.2f}, {hi:.2f}] -> {out}"
+    )
+    for e, v in summary["errors"].items():
+        print(f"  {e:22s} {v['count']:3d}  {' '.join(v['ids'])}")
+    if summary["latency_p50_s"] is not None:
+        print(f"  latency p50 {summary['latency_p50_s']:.2f} s")
+
+
 def _queue(args) -> None:
     from copilot.nodes import draft_approval as da
     from copilot.replay import verify_run
@@ -103,6 +151,10 @@ def _queue(args) -> None:
             print(
                 f"  {r.as_of:%Y-%m-%d %H:%M}Z  {r.choice:9s} {r.approval.status.value}{who} {','.join(r.reason_codes)}"
             )
+    for r in records:
+        if r.node.value == "form_intake":
+            diff = next((e.value for e in r.evidence if e.path == "proposal.diff"), None)
+            print(f"form note {r.as_of:%Y-%m-%d %H:%M}Z  {r.choice:9s} {','.join(r.reason_codes)} {diff or ''}")
     for r in records:
         if r.choice in (da.BLOCK, da.REFUSE):
             print(f"{r.as_of:%Y-%m-%d %H:%M}Z  {r.choice} {r.draft_id or ''} {','.join(r.reason_codes)}")
@@ -155,6 +207,8 @@ def _model_args(p) -> None:
         help="replay: recorded replies only (no model call); record: call the local model and record new replies",
     )
     p.add_argument("--recording", default=None, help="reply recording (default results/recordings/triage_<m>.jsonl)")
+    p.add_argument("--notes", default=None, help="form-note reader: rules (escalate every note) or a chat model (qwen)")
+    p.add_argument("--recording-notes", default=None, help="note reply recording (default .../notes_<m>.jsonl)")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -174,6 +228,11 @@ def main(argv: list[str] | None = None) -> None:
     tp.add_argument("--out", default=None, help="JSON output (default results/notices/<set>_<method>.json)")
     _model_args(tp)
     tp.set_defaults(func=_triage_eval)
+    np_ = sub.add_parser("note-eval", help="score a form-note reader on a labelled form set")
+    np_.add_argument("--set", required=True, help="form set YAML, e.g. evals/notes/dev.yaml")
+    np_.add_argument("--out", default=None, help="JSON output (default results/notes/<set>_<method>.json)")
+    _model_args(np_)
+    np_.set_defaults(func=_note_eval)
     qp = sub.add_parser("queue", help="the drafts of a replayed day and what happened to them")
     qp.add_argument("run", help="replay output directory")
     qp.set_defaults(func=_queue)
