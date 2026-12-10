@@ -50,7 +50,9 @@ APPROVE_1 = ({"at": "D-1 11:00", "draft": 1, "action": "approve", "role": "trade
 
 def run(events=(), approvals=APPROVE_1, settings=S, out=None, **sc):
     scen = Scenario.model_validate({"name": "t", "events": list(events), "approvals": list(approvals), **sc})
-    return replay_day(D, settings, sources(), scen.build_events(D, settings.release, settings.site_id), SHA, out)
+    return replay_day(
+        D, settings, sources(), scen.build_events(D, settings.release, settings.site_id), SHA, out, until="gate"
+    )
 
 
 def choices(res):

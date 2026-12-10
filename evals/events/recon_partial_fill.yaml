@@ -1,0 +1,6 @@
+name: recon_partial_fill
+description: Normal day approved and frozen; the DA result awards only half of the bid for 18:00-20:00 on D. Reconciliation flags the result (award differs from the bid) and escalates; the statement then matches the partial award.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+da_result:
+  fill: [{from: "D 18:00", until: "D 20:00", value: 0.5}]

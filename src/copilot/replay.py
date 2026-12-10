@@ -31,24 +31,27 @@ disk before the record that cites them.
 from __future__ import annotations
 
 import datetime as dt
+import heapq
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from bess.core import calendar as cal
 
-from copilot import __version__
+from copilot import __version__, world
 from copilot.classifiers import Classifier, RulesClassifier
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
 from copilot.hashing import canonical_json, sha256_obj
+from copilot.late_snapshot import build_late_snapshot
 from copilot.limits import limits_from_snapshot
 from copilot.nodes import draft_approval as da
 from copilot.nodes import forecast_readiness as fr
 from copilot.nodes import notice_triage as nt
 from copilot.nodes import pre_gate_exception as pge
+from copilot.nodes import reconciliation as rc
 from copilot.plan import Limits, Plan
-from copilot.scenario import PENDING, draft_id
+from copilot.scenario import PENDING, DaResultSpec, SettlementSpec, draft_id
 from copilot.schemas import (
     CLOCK_PRECEDENCE,
     ApprovalActionPayload,
@@ -67,6 +70,7 @@ from copilot.solver import SolveResult, forecast_prices, load_battery, solve_pla
 from copilot.validator import validate_plan
 
 FORECAST_DEADLINE, APPROVAL_REMINDER, GATE_FREEZE = "forecast_deadline", "approval_reminder", "gate_freeze"
+DA_RESULT_DEADLINE, SETTLEMENT_DEADLINE = "da_result_deadline", "settlement_deadline"
 NOTICE_LIMIT_SOURCE = "notice_triage"  # source of the site limits adopted from notices
 
 
@@ -90,13 +94,21 @@ class ReplayResult:
         return [(r.node.value, r.choice) for r in self.records]
 
 
-def clock_ticks(day: dt.date, settings: SiteSettings) -> list[Tick]:
-    c = settings.clock
-    return [
+def clock_ticks(day: dt.date, settings: SiteSettings, until: str = "settlement") -> list[Tick]:
+    c, r = settings.clock, settings.reconciliation
+    ticks = [
         Tick(FORECAST_DEADLINE, cal.gate_closure_utc(day, c.forecast_deadline_local)),
         Tick(APPROVAL_REMINDER, cal.gate_closure_utc(day, c.approval_reminder_local)),
         Tick(GATE_FREEZE, cal.gate_closure_utc(day, settings.release.da_gate_local)),
     ]
+    if until == "settlement":
+        h, m = (int(x) for x in r.settlement_deadline_local.split(":"))
+        settle = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(h, m), tzinfo=cal.ZONE).astimezone(dt.UTC)
+        ticks += [
+            Tick(DA_RESULT_DEADLINE, cal.gate_closure_utc(day, r.da_result_deadline_local)),
+            Tick(SETTLEMENT_DEADLINE, settle),
+        ]
+    return ticks
 
 
 class Replay:
@@ -108,9 +120,19 @@ class Replay:
         settings_sha256: str,
         out_dir: Path | None = None,
         classifier: Classifier | None = None,
+        world_specs: tuple[DaResultSpec, SettlementSpec] | None = None,
+        until: str = "settlement",
     ):
+        if until not in ("gate", "settlement"):
+            raise ValueError("until is 'gate' or 'settlement'")
         self.day, self.s, self.src, self.settings_sha = day, settings, src, settings_sha256
         self.classifier = classifier or RulesClassifier(settings.notices.site)
+        self.world_specs = world_specs or (DaResultSpec(), SettlementSpec())
+        self.until = until
+        self.gate_record: DecisionRecord | None = None
+        self.gate_plan: Plan | None = None
+        self._queue: list = []  # processing heap; the simulator adds its events after the gate
+        self._seq = 0
         self.out_dir = Path(out_dir) if out_dir else None
         if self.out_dir:
             _durable_mkdir(self.out_dir)
@@ -208,6 +230,10 @@ class Replay:
             snapshot_hash=snapshot_hash,
             versions=self._versions(self.s.approval.version),
         )
+
+    def _push(self, key: tuple, item) -> None:
+        self._seq += 1
+        heapq.heappush(self._queue, (key, self._seq, item))
 
     def _gate(self) -> dt.datetime:
         return cal.gate_closure_utc(self.day, self.s.release.da_gate_local)
@@ -548,8 +574,9 @@ class Replay:
             )
             checks = val.checks
             if val.passed:
-                self._append(da.freeze(self._base(trigger, at, snap.sha256), d, checks), snap, d.plan)
-                self.frozen = True
+                rec = da.freeze(self._base(trigger, at, snap.sha256), d, checks)
+                self._append(rec, snap, d.plan)
+                self._gate_done(rec, d.plan)
                 return
             reason = "APPROVED_PLAN_INVALID_AT_GATE"
         elif d is not None:
@@ -558,14 +585,89 @@ class Replay:
             reason = self.no_draft_reason or "NO_DRAFT"
         rec = da.no_bid(self._base(trigger, at, snap.sha256), reason, d, readiness, checks)
         self._append(rec, snap, d.plan if d else None)
-        self.frozen = True
+        self._gate_done(rec, None)
+
+    def _gate_done(self, rec: DecisionRecord, plan: Plan | None) -> None:
+        """The day is frozen; the simulated exchange and settlement agent now answer the frozen bid."""
+        self.frozen, self.gate_record, self.gate_plan = True, rec, plan
+        if self.until != "settlement":
+            return
+        da_spec, st_spec = self.world_specs
+        p_vl = self.battery.p_max_mw / self.s.validator.fcr_power_factor
+        for e in (
+            world.da_result_event(self.day, da_spec, plan, self.src, self.s.site_id),
+            world.settlement_event(self.day, st_spec, da_spec, plan, self.src, p_vl, self.s.site_id),
+        ):
+            if e is not None:
+                if e.available_at < rec.as_of:
+                    raise ValueError(f"{e.event_id} would be available before the gate")
+                self._push((*processing_key(e), sha256_obj(e)), e)
+                self._note(rec.as_of, e.event_id, "scheduled_by_simulator", available_at=e.available_at)
+
+    # ----------------------------------------------------------------- reconciliation
+
+    def _reconcile(self, stage: str, at: dt.datetime, trigger: str) -> None:
+        g = self.gate_record
+        assert g is not None
+        fcr_rel = self._releases(at).get("fcr")
+        snap = build_late_snapshot(
+            site_id=self.s.site_id,
+            day=self.day,
+            as_of=at,
+            stage=stage,
+            gate=rc.GateRef(
+                record_id=g.record_id,
+                choice=g.choice,  # type: ignore[arg-type]
+                plan_hash=g.plan_hash if self.gate_plan is not None else None,  # NO_BID: nothing was bid
+            ),
+            plan=self.gate_plan,
+            src=self.src,
+            events=self.store,
+            publication_local=self.s.release.da_publication_local,
+            fcr_released=fcr_rel,
+            p_vl_mw=self.battery.p_max_mw / self.s.validator.fcr_power_factor,
+            bess_commit=self.s.bess_commit,
+            settings_sha256=self.settings_sha,
+        )
+        r = self.s.reconciliation
+        rec = rc.decide(
+            rc.Inputs(
+                record_id=self._next_id(Node.RECONCILIATION),
+                trigger=trigger,
+                snapshot=snap,
+                versions=self._versions(r.version),
+                rules=r,
+                owner=Role(r.escalation_owner),
+                respond_by=at + dt.timedelta(days=1),
+            )
+        )
+        self._append(rec, snap, self.gate_plan)  # type: ignore[arg-type]
 
     # ----------------------------------------------------------------- loop
 
     def _event(self, e: Event) -> None:
         at, item = e.available_at, e.event_id
         if self.frozen:
-            self._seen(e, "after_gate", note="kept for reconciliation (week 4)")
+            if e.kind in (EventKind.DA_RESULT, EventKind.SETTLEMENT) and e.asset_id in (None, self.s.site_id):
+                if e.payload.delivery_day != self.day:  # type: ignore[union-attr]
+                    self._seen(e, "not_for_this_day")
+                    return
+                try:
+                    added = self.store.add(e)
+                except EventConflict as err:
+                    self._seen(e, "conflict_rejected", detail=str(err))
+                    return
+                if not added:
+                    self._seen(e, "duplicate_dropped")
+                    return
+                self._seen(e, "new")
+                stage = "da_result" if e.kind == EventKind.DA_RESULT else "settlement"
+                self._reconcile(stage, e.available_at, f"event:{e.event_id}")
+                return
+            self._seen(e, "after_gate", note="seen after the gate: no pre-gate decision changes")
+            return
+        if e.kind in (EventKind.DA_RESULT, EventKind.SETTLEMENT):
+            self._seen(e, "ignored", note="results before the gate are not possible; dropped")
             return
         if e.asset_id not in (None, self.s.site_id):
             self._seen(e, "other_site")
@@ -637,6 +739,15 @@ class Replay:
             self._remind(t.at)
         elif t.name == GATE_FREEZE:
             self._freeze(t.at)
+        elif t.name in (DA_RESULT_DEADLINE, SETTLEMENT_DEADLINE):
+            stage = "da_result" if t.name == DA_RESULT_DEADLINE else "settlement"
+            kind = EventKind.DA_RESULT if stage == "da_result" else EventKind.SETTLEMENT
+            if self.gate_record is None:
+                self._note(t.at, f"clock:{t.name}", "no_gate_record")
+            elif any(e.kind == kind for e in self.store.visible(t.at, asset_id=self.s.site_id)):
+                self._note(t.at, f"clock:{t.name}", "already_reconciled")
+            else:
+                self._reconcile(stage, t.at, f"clock:{t.name}")
 
     def run(self, events: list[Event]) -> ReplayResult:
         # Copies of one event version delivered at the same instant with different content: the order between
@@ -646,12 +757,17 @@ class Replay:
             if e.asset_id in (None, self.s.site_id):  # other sites' events never interact with ours
                 groups.setdefault((e.event_id, e.available_at), set()).add(sha256_obj(e))
         self.rejected = {key for key, hashes in groups.items() if len(hashes) > 1}
-        items: list[tuple[tuple, Tick | Event]] = [(t.key(), t) for t in clock_ticks(self.day, self.s)]
+        for t in clock_ticks(self.day, self.s, self.until):
+            self._push(t.key(), t)
         # sha256 breaks ties between copies with identical keys, so the order never depends on the script
-        items += [((*processing_key(e), sha256_obj(e)), e) for e in events]
-        for _, it in sorted(items, key=lambda x: x[0]):
+        for e in events:
+            self._push((*processing_key(e), sha256_obj(e)), e)
+        while self._queue:
+            _, _, it = heapq.heappop(self._queue)
             if isinstance(it, Tick):
                 self._tick(it)
+            elif self.until == "gate" and self.frozen:
+                self._seen(it, "after_gate", note="replay stopped at the gate")
             else:
                 self._event(it)
         if self.out_dir:
@@ -678,8 +794,12 @@ def replay_day(
     settings_sha256: str,
     out_dir: Path | None = None,
     classifier: Classifier | None = None,
+    world_specs: tuple[DaResultSpec, SettlementSpec] | None = None,
+    until: str = "settlement",
 ) -> ReplayResult:
-    return Replay(day, settings, src, settings_sha256, out_dir, classifier).run(events)
+    """Replay `day`. until="settlement" (default) runs through the simulated DA result and settlement and their
+    reconciliation; until="gate" stops after the gate-freeze record."""
+    return Replay(day, settings, src, settings_sha256, out_dir, classifier, world_specs, until).run(events)
 
 
 def _durable_write(path: Path, text: str) -> None:
@@ -724,15 +844,20 @@ def verify_run(out_dir: Path) -> list[DecisionRecord]:
     def gate_record(r: DecisionRecord) -> bool:
         return r.node == Node.DRAFT_APPROVAL and r.choice in da.GATE_CHOICES
 
-    if not records or not gate_record(records[-1]) or records[-1].trigger != f"clock:{GATE_FREEZE}":
-        raise RunIntegrityError("the log does not end with the gate-freeze record (truncated or unfinished run)")
-    if sum(gate_record(r) for r in records) != 1:
-        raise RunIntegrityError("the log has more than one gate-freeze record")
+    gates = [k for k, r in enumerate(records) if gate_record(r)]
+    if len(gates) != 1 or records[gates[0]].trigger != f"clock:{GATE_FREEZE}":
+        raise RunIntegrityError("the log has no single gate-freeze record (truncated or unfinished run)")
+    if any(r.node != Node.RECONCILIATION for r in records[gates[0] + 1 :]):
+        raise RunIntegrityError("a record other than reconciliation follows the gate-freeze record")
+    if any(r.node == Node.RECONCILIATION for r in records[: gates[0]]):
+        raise RunIntegrityError("a reconciliation record precedes the gate-freeze record")
     for r in records:
         path = out_dir / "snapshots" / f"{r.snapshot_hash}.json"
         if not path.exists():
             raise RunIntegrityError(f"{r.record_id} cites a missing snapshot {r.snapshot_hash}")
-        snap = Snapshot.model_validate_json(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        late = r.node == Node.RECONCILIATION
+        snap = (rc.ReconSnapshot if late else Snapshot).model_validate_json(text)
         if snap.sha256 != r.snapshot_hash or snap.manifest.content_sha256 != sha256_obj(snap.content):
             raise RunIntegrityError(f"snapshot {r.snapshot_hash} does not match its hash")
         if r.plan_hash is not None:

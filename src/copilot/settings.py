@@ -26,6 +26,7 @@ class Artifacts(BaseModel):
     fcr_results: str
     afrr_results: str
     plan: str
+    plan_daily: str | None = None  # bess's daily settlement of the plan (reserve legs for the simulated statement)
 
 
 class Release(BaseModel):
@@ -155,6 +156,21 @@ class NoticeRules(BaseModel):
     min_adopt_probability: float = Field(default=0.0, ge=0, le=1)
 
 
+class ReconRules(BaseModel):
+    """Reconciliation against the frozen draft. Tolerances are absolute; a forecast price differing from the clearing
+    price is normal and never a discrepancy."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "reconciliation/1"
+    tol_mw: float = Field(default=1e-6, gt=0)
+    tol_mwh: float = Field(default=1e-6, gt=0)
+    tol_price: float = Field(default=1e-6, gt=0)
+    tol_eur: float = Field(default=0.01, gt=0)
+    da_result_deadline_local: str = "13:30"  # on D-1: no DA result by then -> wait
+    settlement_deadline_local: str = "12:00"  # on D+1: no statement by then -> wait
+    escalation_owner: Literal["operator", "asset_manager", "trader"] = "asset_manager"
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -171,6 +187,7 @@ class SiteSettings(BaseModel):
     forms: FormRules = FormRules()
     exception: ExceptionRules = ExceptionRules()
     notices: NoticeRules = NoticeRules()
+    reconciliation: ReconRules = ReconRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:

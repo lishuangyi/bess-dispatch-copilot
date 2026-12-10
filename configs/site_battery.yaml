@@ -12,6 +12,7 @@ artifacts:
   fcr_results: data/fcr/fcr_capacity_de.parquet
   afrr_results: data/afrr/afrr_capacity_de.parquet
   plan: results/three_market/plans/rl_fqi.parquet   # the three-market candidate plan (FQI day-end layer)
+  plan_daily: results/three_market/plans/rl_fqi_daily.parquet   # its daily settlement (simulated statements only)
 
 # When each input becomes visible to the agent (local time on D-1, Europe/Berlin).
 release:
@@ -95,3 +96,15 @@ notices:
       name: "tev1:4b-q4_K_M"
       digest: 608e3a13eec3
       api: systemone
+
+# Reconciliation (week 4): an independent ledger compares the DA result and the settlement statement with the frozen
+# draft, slot by slot in UTC. A forecast price differing from the clearing price is normal, not a discrepancy.
+reconciliation:
+  version: reconciliation/1
+  tol_mw: 1.0e-6
+  tol_mwh: 1.0e-6
+  tol_price: 1.0e-6
+  tol_eur: 0.01
+  da_result_deadline_local: "13:30"      # D-1
+  settlement_deadline_local: "12:00"     # D+1
+  escalation_owner: asset_manager

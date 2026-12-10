@@ -22,7 +22,9 @@ DRAFT1 = draft_id("BESS-01", D, 1)
 
 def run(approvals=(), src=None, extra=(), out=None, **scenario):
     sc = Scenario.model_validate({"name": "t", "approvals": list(approvals), **scenario})
-    return replay_day(D, S, src or sources(), sc.build_events(D, S.release, S.site_id) + list(extra), SHA, out)
+    return replay_day(
+        D, S, src or sources(), sc.build_events(D, S.release, S.site_id) + list(extra), SHA, out, until="gate"
+    )
 
 
 def approve(at="D-1 11:00", draft=1, **kw):
@@ -148,7 +150,7 @@ def test_duplicate_approval_is_applied_once():
     a = approve()
     sc = Scenario.model_validate({"name": "t", "approvals": [a]})
     events = sc.build_events(D, S.release, S.site_id)
-    res = replay_day(D, S, sources(), events + [events[-1]], SHA)
+    res = replay_day(D, S, sources(), events + [events[-1]], SHA, until="gate")
     assert [r.choice for r in da(res)] == ["QUEUE", "APPROVE", "FREEZE"]
     assert any(t["action"] == "duplicate_dropped" for t in res.trace)
 

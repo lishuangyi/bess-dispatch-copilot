@@ -29,6 +29,8 @@ def _replay(args) -> None:
         settings_sha256(settings),
         out_dir=out,
         classifier=clf,
+        world_specs=(scenario.da_result, scenario.settlement),
+        until=args.until,
     )
     print(f"{day} {scenario.name}: {len(res.records)} decisions, {len(res.trace)} trace rows -> {out}")
     for r in res.records:
@@ -104,8 +106,11 @@ def _queue(args) -> None:
     for r in records:
         if r.choice in (da.BLOCK, da.REFUSE):
             print(f"{r.as_of:%Y-%m-%d %H:%M}Z  {r.choice} {r.draft_id or ''} {','.join(r.reason_codes)}")
-    gate = records[-1]
+    gate = next(r for r in records if r.node.value == "draft_approval" and r.choice in da.GATE_CHOICES)
     print(f"gate: {gate.choice} {','.join(gate.reason_codes)} plan {gate.plan_hash[:16] if gate.plan_hash else '-'}")
+    for r in records:
+        if r.node.value == "reconciliation":
+            print(f"reconciliation {r.as_of:%Y-%m-%d %H:%M}Z  {r.choice:10s} {','.join(r.reason_codes)}")
 
 
 def _golden(args) -> None:
@@ -159,6 +164,9 @@ def main(argv: list[str] | None = None) -> None:
     rp.add_argument("--day", required=True, help="delivery day, YYYY-MM-DD")
     rp.add_argument("--scenario", required=True, help="scenario YAML, e.g. evals/events/normal.yaml")
     rp.add_argument("--out", default=None, help="output directory (default runs/<day>_<scenario>)")
+    rp.add_argument(
+        "--until", default="settlement", choices=("gate", "settlement"), help="stop after the gate or run on"
+    )
     _model_args(rp)
     rp.set_defaults(func=_replay)
     tp = sub.add_parser("triage-eval", help="score a notice triage method on a labelled notice set")

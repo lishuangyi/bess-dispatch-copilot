@@ -152,6 +152,33 @@ class NoticeSpec(_Strict):
 EventSpec = Annotated[AssetStatusSpec | PolicyFormSpec | NoticeSpec, Field(discriminator="kind")]
 
 
+class WindowSpec(_Strict):
+    """A slot window on D (local times) and a value applied to every slot in it."""
+
+    from_: str = Field(alias="from")
+    until: str
+    value: float
+
+
+class DaResultSpec(_Strict):
+    """The simulated DA result after the gate: the frozen bid filled at the clearing prices, unless injected."""
+
+    at: str = "D-1 13:00"
+    omit: bool = False
+    fill: tuple[WindowSpec, ...] = ()  # value: share of the bid awarded in the window (default 1)
+    price_error: tuple[WindowSpec, ...] = ()  # value: EUR/MWh added to the reported clearing price
+
+
+class SettlementSpec(_Strict):
+    """The simulated settlement statement: awarded energy delivered and paid at the clearing price, unless injected."""
+
+    at: str = "D+1 10:00"
+    omit: bool = False
+    shortfall: tuple[WindowSpec, ...] = ()  # value: MWh per slot not delivered (towards zero)
+    cash_error: tuple[WindowSpec, ...] = ()  # value: EUR per slot added to the reported cash
+    fcr_eur_delta: float = 0.0  # added to the reported FCR capacity payment
+
+
 class Scenario(_Strict):
     name: str
     description: str = ""
@@ -159,6 +186,8 @@ class Scenario(_Strict):
     market_results: dict[str, ReleaseSpec] = Field(default_factory=dict)
     approvals: tuple[ApprovalSpec, ...] = ()
     events: tuple[EventSpec, ...] = ()
+    da_result: DaResultSpec = DaResultSpec()
+    settlement: SettlementSpec = SettlementSpec()
 
     @classmethod
     def load(cls, path: Path) -> Scenario:

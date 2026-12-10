@@ -56,7 +56,9 @@ APPROVE_1 = ({"at": "D-1 11:00", "draft": 1, "action": "approve", "role": "trade
 
 def run(events=(), approvals=APPROVE_1, classifier=None):
     scen = Scenario.model_validate({"name": "t", "events": list(events), "approvals": list(approvals)})
-    return replay_day(D, S, sources(), scen.build_events(D, S.release, S.site_id), SHA, classifier=classifier)
+    return replay_day(
+        D, S, sources(), scen.build_events(D, S.release, S.site_id), SHA, classifier=classifier, until="gate"
+    )
 
 
 def triage(res):

@@ -22,7 +22,7 @@ def run(scenario: dict | None = None, src=None, extra=(), out=None, reverse=Fals
     events = sc.build_events(D, S.release) + list(extra)
     if reverse:
         events = events[::-1]
-    return replay_day(D, S, src or sources(), events, SHA, out_dir=out)
+    return replay_day(D, S, src or sources(), events, SHA, out_dir=out, until="gate")
 
 
 def readiness(res):
@@ -349,13 +349,13 @@ def test_training_guard_uses_the_fold_bess_would_pick():
 
     src = sources(days=(day,), market_data=trunc, forecaster=LagForecaster(horizon=2), training_cutoff=cutoff)
     sc = Scenario(name="t", forecast=({"at": "D-1 07:45", "run_at": "D-1 07:40"},))
-    replay_day(day, S, src, sc.build_events(day, S.release), SHA)
+    replay_day(day, S, src, sc.build_events(day, S.release), SHA, until="gate")
     assert dt.date(2025, 12, 31) in picked  # last hourly day 2025-12-30 -> the 2025 fold
     with pytest.raises(LookAheadError):  # a 2025 fold trained through D-1 while only D-2 was known
         src2 = sources(
             days=(day,), market_data=market(first=dt.date(2025, 11, 1)), training_cutoff=lambda d: dt.date(2026, 1, 1)
         )
-        replay_day(day, S, src2, sc.build_events(day, S.release), SHA)
+        replay_day(day, S, src2, sc.build_events(day, S.release), SHA, until="gate")
 
 
 def test_verify_run_requires_the_terminal_gate_record(tmp_path):

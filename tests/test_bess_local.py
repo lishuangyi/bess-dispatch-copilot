@@ -69,7 +69,7 @@ def test_replay_of_a_normal_day_on_real_data(env):
     s, src, sh = env
     day = dt.date(2026, 3, 10)
     sc = Scenario.load(Path(__file__).resolve().parents[1] / "evals" / "events" / "normal.yaml")
-    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh)
+    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh, until="gate")
     assert [c for _, c in res.choices()] == ["use_xgb", "QUEUE", "APPROVE", "FREEZE"]
     frozen = res.plans[res.records[-1].plan_hash]
     assert frozen.forecast_source == "xgb" and len(frozen.slots) == 96
@@ -124,5 +124,32 @@ def test_pre_gate_exception_on_a_real_day(env, scenario, expected):
     s, src, sh = env
     day = dt.date(2026, 3, 10)
     sc = Scenario.load(Path(__file__).resolve().parents[1] / "evals" / "events" / f"{scenario}.yaml")
-    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh)
+    res = replay_day(day, s, src, sc.build_events(day, s.release, s.site_id), sh, until="gate")
     assert [c for _, c in res.choices()] == expected
+
+
+@pytest.mark.parametrize(
+    "day", [dt.date(2026, 1, 2), dt.date(2026, 3, 10), dt.date(2026, 3, 29), dt.date(2026, 10, 25)]
+)
+def test_reconciliation_ledger_matches_bess_own_settlement(env, day):
+    """The independent ledger, on a normal day run through settlement, against bess's daily settlement of its plan:
+    FCR pay always; DA cash when the frozen plan is bess's (the XGB forecast was used)."""
+    import polars as pl
+
+    from copilot.replay import replay_day
+    from copilot.scenario import Scenario
+    from copilot.settings import artifact_path
+
+    s, src, sh = env
+    sc = Scenario.load(Path("evals/events/normal.yaml"))
+    res = replay_day(
+        day, s, src, sc.build_events(day, s.release, s.site_id), sh, world_specs=(sc.da_result, sc.settlement)
+    )
+    recs = [r for r in res.records if r.node.value == "reconciliation"]
+    assert [r.choice for r in recs] == ["CONSISTENT", "CONSISTENT"]
+    ev = {e.path: e.value for e in recs[-1].evidence}
+    bess = pl.read_parquet(artifact_path(s.artifacts.plan_daily)).filter(pl.col("day") == day).row(0, named=True)
+    assert ev["ledger.ledger_fcr_eur"] == pytest.approx(bess["fcr_eur"], abs=1e-6)
+    gate = next(r for r in res.records if r.choice == "FREEZE")
+    if res.plans[gate.plan_hash].forecast_source == "xgb":
+        assert ev["ledger.ledger_da_cash_eur"] == pytest.approx(bess["da_eur"], abs=1e-4)

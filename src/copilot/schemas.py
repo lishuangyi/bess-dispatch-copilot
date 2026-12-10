@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 SCHEMA_VERSION = "4"  # 2: escalation, forecast_issued events; 3: approval actions, draft ids, plan targets;
-# 4: structured outage notices, notice triage records with the classifier's answer
+# 4: structured outage notices, notice triage records, DA results, settlement statements, reconciliation
 
 
 def _utc(t: dt.datetime) -> dt.datetime:
@@ -41,6 +41,8 @@ class EventKind(StrEnum):
     OUTAGE_NOTICE = "outage_notice"
     POLICY_FORM = "policy_form"
     APPROVAL_ACTION = "approval_action"
+    DA_RESULT = "da_result"
+    SETTLEMENT = "settlement"
 
 
 # Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
@@ -50,6 +52,8 @@ class EventKind(StrEnum):
 CLOCK_PRECEDENCE = -1
 EVENT_PRECEDENCE = {
     EventKind.MARKET_RESULT: 0,
+    EventKind.DA_RESULT: 0,
+    EventKind.SETTLEMENT: 0,
     EventKind.FORECAST_ISSUED: 1,
     EventKind.ASSET_STATUS: 2,
     EventKind.OUTAGE_NOTICE: 3,
@@ -186,13 +190,55 @@ class ApprovalActionPayload(Frozen):
     comment: str | None = Field(default=None, max_length=500)
 
 
+class DaAward(Frozen):
+    delivery_start_utc: UtcDatetime
+    net_mw: float  # awarded position: + sells (discharge), - buys (charge)
+    price_eur_mwh: float  # clearing price of the slot
+
+
+class DaResultPayload(Frozen):
+    """The day-ahead auction result for the site's frozen bid (simulated after the gate; never seen before it)."""
+
+    kind: Literal[EventKind.DA_RESULT] = EventKind.DA_RESULT
+    delivery_day: dt.date
+    resolution: Literal["hour", "quarterhour"]
+    awards: tuple[DaAward, ...]
+
+
+class SettledSlot(Frozen):
+    delivery_start_utc: UtcDatetime
+    awarded_mwh: float  # + sold, - bought
+    delivered_mwh: float  # metered, same sign convention
+    price_eur_mwh: float
+    cash_eur: float  # + received, - paid
+
+
+class ReserveLine(Frozen):
+    product: Literal["fcr", "afrr_pos", "afrr_neg"]
+    block: int = Field(ge=0, lt=6)
+    mw: float = Field(ge=0)
+
+
+class SettlementPayload(Frozen):
+    """A settlement statement for D (simulated): day-ahead slots, reserve capacity lines and the capacity payments."""
+
+    kind: Literal[EventKind.SETTLEMENT] = EventKind.SETTLEMENT
+    delivery_day: dt.date
+    da: tuple[SettledSlot, ...]
+    reserves: tuple[ReserveLine, ...]
+    fcr_eur: float
+    afrr_eur: float
+
+
 EventPayload = Annotated[
     OutageNoticePayload
     | MarketResultPayload
     | ForecastIssuedPayload
     | AssetStatusPayload
     | PolicyForm
-    | ApprovalActionPayload,
+    | ApprovalActionPayload
+    | DaResultPayload
+    | SettlementPayload,
     Field(discriminator="kind"),
 ]
 

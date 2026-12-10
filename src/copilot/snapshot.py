@@ -88,6 +88,9 @@ class Sources:
     # year of last_known + 1, not by the delivery day). None: unknown.
     training_cutoff: Callable[[dt.date], dt.date | None] = lambda d: None
     make_naive: Callable[[], Forecaster] = SeasonalNaive
+    # bess's settlement of the reserve legs of the candidate plan (day, fcr_eur, afrr_eur): what the simulated
+    # settlement statement reports for them. Never shown to a pre-gate snapshot. None: the simulator computes them.
+    statement: pl.DataFrame | None = None
     cache: dict = field(default_factory=dict, compare=False, repr=False)
 
 

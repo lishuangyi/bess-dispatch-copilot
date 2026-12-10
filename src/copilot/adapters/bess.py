@@ -59,6 +59,9 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
     plan_path = artifact_path(a.plan, root)
     present = [c for c in PLAN_COLUMNS if c in pl.read_parquet_schema(plan_path)]  # each market's columns are
     plan = pl.read_parquet(plan_path, columns=present)  # required only when its results are released
+    statement = None
+    if a.plan_daily:
+        statement = pl.read_parquet(artifact_path(a.plan_daily, root), columns=["day", "fcr_eur", "afrr_eur"])
     return Sources(
         market=market,
         make_forecaster=make_forecaster,
@@ -68,4 +71,5 @@ def load_sources(settings: SiteSettings, root: Path | None = None) -> Sources:
         afrr=afrr,
         plan=plan,
         training_cutoff=training_cutoff,
+        statement=statement,
     )

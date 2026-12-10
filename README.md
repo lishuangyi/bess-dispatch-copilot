@@ -74,7 +74,15 @@ On the 39-notice development set (prompts and threshold tuned on it, so the mode
 | Qwen3.5-4B | 33 | 6 | 0 |
 | tev1:4b | 35 | 0 | 4 |
 
-Form-note reading, reconciliation and the evaluation have not been built yet.
+Step E adds reconciliation ([docs/reconciliation.md](docs/reconciliation.md)). After the gate, the replay runs
+on: a simulated exchange returns the DA result, and a simulated settlement agent sends a statement. An independent
+ledger checks both against the frozen draft, slot by slot in UTC, and records `CONSISTENT`, `WAIT` or `FLAG`.
+`NO_BID` days are reconciled too.
+
+On 66 bess plan days of 2026, the ledger's FCR payment equals bess's own settlement on every day with FCR. Its DA
+cash equals bess's on the 64 days where the frozen plan is bess's.
+
+Form-note reading and the evaluation have not been built yet.
 
 ## Setup
 

@@ -1,0 +1,8 @@
+name: recon_discrepancy
+description: Normal day approved and frozen; the statement carries known errors (0.05 MWh not delivered in every traded slot of 17:00-21:00, 2.50 EUR extra cash on 12:00-13:00, FCR pay 3 EUR short). The DA result is consistent; the statement is flagged with each discrepancy.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+settlement:
+  shortfall: [{from: "D 17:00", until: "D 21:00", value: 0.05}]
+  cash_error: [{from: "D 12:00", until: "D 13:00", value: 2.5}]
+  fcr_eur_delta: -3.0

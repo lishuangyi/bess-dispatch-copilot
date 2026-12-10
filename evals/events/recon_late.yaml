@@ -1,0 +1,6 @@
+name: recon_late
+description: Normal day approved and frozen; the DA result is never received and the settlement statement arrives on D+2 09:00. Reconciliation waits at 13:30 and at D+1 12:00, then checks the statement against the frozen bid on arrival.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+da_result: {omit: true}
+settlement: {at: "D+2 09:00"}
