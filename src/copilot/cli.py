@@ -1,5 +1,6 @@
 """Command line: `copilot replay` runs one delivery day from a scenario script; `copilot queue` shows the drafts of
-a replayed day; `copilot golden` checks the draft solver and the validator against bess's candidate plan."""
+a replayed day; `copilot golden` checks the draft solver and the validator against bess's candidate plan;
+`copilot triage-eval` scores a notice triage method on a labelled notice set."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ def _replay(args) -> None:
     settings = SiteSettings.load()
     day = dt.date.fromisoformat(args.day)
     scenario = Scenario.load(Path(args.scenario))
+    clf = _classifier(settings, args)
     out = Path(args.out) if args.out else Path("runs") / f"{day}_{scenario.name}"
     res = replay_day(
         day,
@@ -26,10 +28,60 @@ def _replay(args) -> None:
         scenario.build_events(day, settings.release, settings.site_id),
         settings_sha256(settings),
         out_dir=out,
+        classifier=clf,
     )
     print(f"{day} {scenario.name}: {len(res.records)} decisions, {len(res.trace)} trace rows -> {out}")
     for r in res.records:
         print(f"  {r.as_of:%Y-%m-%d %H:%M}Z  {r.node.value:20s} {r.choice:15s} {','.join(r.reason_codes)}")
+
+
+def _classifier(settings: SiteSettings, args):
+    from copilot.classifiers import make_classifier
+
+    method = args.triage or settings.notices.method
+    rec = Path(args.recording) if args.recording else Path("results") / "recordings" / f"triage_{method}.jsonl"
+    return make_classifier(settings.notices, method, rec, args.model_mode)
+
+
+def _triage_eval(args) -> None:
+    import json
+
+    from copilot.notice_eval import NoticeSet, summarise, triage_one
+    from copilot.solver import load_battery
+
+    settings = SiteSettings.load()
+    ns = NoticeSet.load(Path(args.set))
+    clf = _classifier(settings, args)
+    rated = load_battery(settings.battery_file).p_max_mw
+    rows = [triage_one(n, clf, rated, settings.notices.site.eic) for n in ns.notices]
+    summary = summarise(rows)
+    method = args.triage or settings.notices.method
+    summary |= {
+        "set": ns.name,
+        "set_version": ns.version,
+        "split": ns.split,
+        "method": method,
+        "model": getattr(clf, "model_id", None),
+        "rules": settings.notices.version,
+        "min_adopt_probability": settings.notices.min_adopt_probability,
+    }
+    out = Path(args.out) if args.out else Path("results") / "notices" / f"{ns.name}_v{ns.version}_{method}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        json.dumps({"summary": summary, "rows": [r.__dict__ | {"error": r.error} for r in rows]}, indent=1, default=str)
+        + "\n",
+        encoding="utf-8",
+    )
+    lo, hi = summary["accuracy_wilson95"]
+    print(
+        f"{ns.name} v{ns.version} ({ns.split}), {method}: {summary['correct']}/{summary['n']} correct "
+        f"[{lo:.2f}, {hi:.2f}] -> {out}"
+    )
+    for e, v in summary["errors"].items():
+        print(f"  {e:22s} {v['count']:3d}  {' '.join(v['ids'])}")
+    lat = summary["live_latency_s"]
+    if lat["n"]:
+        print(f"  live latency p50 {lat['p50']:.2f} s, p95 {lat['p95']:.2f} s over {lat['n']} calls")
 
 
 def _queue(args) -> None:
@@ -89,6 +141,17 @@ def _golden(args) -> None:
             )
 
 
+def _model_args(p) -> None:
+    p.add_argument("--triage", default=None, help="notice triage method: rules or a configured model (qwen, tev1)")
+    p.add_argument(
+        "--model-mode",
+        default="replay",
+        choices=("replay", "record", "live"),
+        help="replay: recorded replies only (no model call); record: call the local model and record new replies",
+    )
+    p.add_argument("--recording", default=None, help="reply recording (default results/recordings/triage_<m>.jsonl)")
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="copilot", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -96,7 +159,13 @@ def main(argv: list[str] | None = None) -> None:
     rp.add_argument("--day", required=True, help="delivery day, YYYY-MM-DD")
     rp.add_argument("--scenario", required=True, help="scenario YAML, e.g. evals/events/normal.yaml")
     rp.add_argument("--out", default=None, help="output directory (default runs/<day>_<scenario>)")
+    _model_args(rp)
     rp.set_defaults(func=_replay)
+    tp = sub.add_parser("triage-eval", help="score a notice triage method on a labelled notice set")
+    tp.add_argument("--set", required=True, help="notice set YAML, e.g. evals/notices/dev.yaml")
+    tp.add_argument("--out", default=None, help="JSON output (default results/notices/<set>_<method>.json)")
+    _model_args(tp)
+    tp.set_defaults(func=_triage_eval)
     qp = sub.add_parser("queue", help="the drafts of a replayed day and what happened to them")
     qp.add_argument("run", help="replay output directory")
     qp.set_defaults(func=_queue)

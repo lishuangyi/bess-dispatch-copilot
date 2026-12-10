@@ -14,6 +14,13 @@ released, whichever comes later, the draft solver solves the day on that snapsho
 checks the plan. A valid plan is queued for human approval (draft_approval QUEUE); otherwise the attempt is blocked
 and escalated. Humans approve or reject through approval_action events; the replay checks each against the queue.
 
+Outage notices go to notice triage (rules, or a local model through copilot.classifiers). An adopted notice
+becomes a site limit (an asset_status event from source notice_triage) and reaches the pre-gate exception node like
+the site's own derate; a dismissal or an ignored revision withdraws it.
+
+Approval actions may name a draft number or `pending` (the draft pending when the action is processed; with none
+pending the human does nothing), since different methods queue different drafts.
+
 At the DA gate the clock freezes the day: the approved current draft, re-validated on the gate snapshot, is frozen;
 otherwise NO_BID is recorded with the reason. No decision follows.
 
@@ -31,21 +38,26 @@ from pathlib import Path
 from bess.core import calendar as cal
 
 from copilot import __version__
+from copilot.classifiers import Classifier, RulesClassifier
 from copilot.decision_log import DecisionLog
 from copilot.events import EventConflict, EventStore, processing_key
 from copilot.hashing import canonical_json, sha256_obj
 from copilot.limits import limits_from_snapshot
 from copilot.nodes import draft_approval as da
 from copilot.nodes import forecast_readiness as fr
+from copilot.nodes import notice_triage as nt
 from copilot.nodes import pre_gate_exception as pge
 from copilot.plan import Limits, Plan
+from copilot.scenario import PENDING, draft_id
 from copilot.schemas import (
     CLOCK_PRECEDENCE,
     ApprovalActionPayload,
+    AssetStatusPayload,
     DecisionRecord,
     Event,
     EventKind,
     Node,
+    OutageNoticePayload,
     Role,
     Versions,
 )
@@ -55,6 +67,7 @@ from copilot.solver import SolveResult, forecast_prices, load_battery, solve_pla
 from copilot.validator import validate_plan
 
 FORECAST_DEADLINE, APPROVAL_REMINDER, GATE_FREEZE = "forecast_deadline", "approval_reminder", "gate_freeze"
+NOTICE_LIMIT_SOURCE = "notice_triage"  # source of the site limits adopted from notices
 
 
 @dataclass(frozen=True)
@@ -94,8 +107,10 @@ class Replay:
         src: Sources,
         settings_sha256: str,
         out_dir: Path | None = None,
+        classifier: Classifier | None = None,
     ):
         self.day, self.s, self.src, self.settings_sha = day, settings, src, settings_sha256
+        self.classifier = classifier or RulesClassifier(settings.notices.site)
         self.out_dir = Path(out_dir) if out_dir else None
         if self.out_dir:
             _durable_mkdir(self.out_dir)
@@ -389,6 +404,77 @@ class Replay:
         if d is None and self.no_draft_reason is not None:
             self._draft(at, follow)
 
+    def _triage(self, e: Event) -> None:
+        """Notice triage; an adoption becomes a site limit (source notice_triage) and reaches the exception node."""
+        p = e.payload
+        assert isinstance(p, OutageNoticePayload)
+        at = e.available_at
+        pre = nt.precheck(p, e.retracted, cal.day_start_utc(self.day), cal.day_end_utc(self.day))
+        answer = None if pre.choice is not None else self.classifier.classify(p)
+        key = (NOTICE_LIMIT_SOURCE, e.dedupe_key)
+        prior = {x.fact_key: x for x in self.store.visible(at)}.get(key)
+        snap = self.snapshot(at)
+        rid = self._next_id(Node.NOTICE_TRIAGE)
+        x = nt.Inputs(
+            record_id=rid,
+            site_id=self.s.site_id,
+            day=self.day,
+            trigger=f"event:{e.event_id}",
+            as_of=at,
+            snapshot_hash=snap.sha256,
+            versions=Versions(
+                copilot=__version__,
+                bess_commit=self.s.bess_commit,
+                rules=self.s.notices.version,
+                model=answer.model if answer else None,
+            ),
+            event_id=e.event_id,
+            notice=p,
+            retracted=e.retracted,
+            pre=pre,
+            answer=answer,
+            rated_mw=self.battery.p_max_mw,
+            foreign_eic=p.asset_eic is not None and p.asset_eic not in self.s.notices.site.eic,
+            prior_adoption=prior.event_id if prior else None,
+            owner=Role(self.s.notices.escalation_owner),
+            respond_by=self._respond_by(at),
+        )
+        out = nt.decide(x)
+        self._append(out.record, snap)
+        if answer is not None and answer.method != "rules":
+            self._note(
+                at,
+                e.event_id,
+                "classified",
+                method=answer.method,
+                label=answer.label,
+                recorded=answer.recorded,
+                latency_s=answer.latency_s,
+                request=answer.request_sha256,
+            )
+        if not (out.adopt or out.withdraw):
+            return
+        src_ev = prior if out.withdraw else None
+        limit = Event(
+            source=NOTICE_LIMIT_SOURCE,
+            dedupe_key=e.dedupe_key,
+            version=max((v.version for v in self.store.versions(key)), default=0) + 1,
+            asset_id=self.s.site_id,
+            available_at=at,
+            effective_at=src_ev.effective_at if src_ev else p.event_start,
+            effective_until=src_ev.effective_until if src_ev else p.event_stop,
+            retracted=out.withdraw,
+            payload=src_ev.payload
+            if src_ev
+            else AssetStatusPayload(available_mw=p.available_mw, reason=f"notice {e.event_id} adopted by {rid}"),
+        )
+        self.store.add(limit)
+        self._seen(limit, "withdrawn" if out.withdraw else "adopted", record=rid)
+        if self._concerns_day(limit, prior):
+            self._exception(at, f"record:{rid}")
+        else:
+            self._note(at, limit.event_id, "not_for_this_day")
+
     def _approval(self, e: Event) -> None:
         p = e.payload
         assert isinstance(p, ApprovalActionPayload)
@@ -396,6 +482,14 @@ class Replay:
         if e.retracted:
             self._note(at, e.event_id, "ignored", note="a retracted approval action changes nothing; reject instead")
             return
+        if p.draft_id == draft_id(self.s.site_id, self.day, PENDING):
+            # "the draft in the queue": resolved now; with nothing pending the human has nothing to act on
+            if self.current is None or self.current.status != "pending":
+                self._note(at, e.event_id, "nothing_pending", note="no pending draft to act on")
+                return
+            d = self.current
+            p = p.model_copy(update={"draft_id": d.draft_id})
+            self._note(at, e.event_id, "resolved", draft=d.draft_id)
         refusal = None
         if d is None:
             refusal = ("UNKNOWN_DRAFT", "no such draft")
@@ -510,8 +604,11 @@ class Replay:
                 self._exception(at, f"event:{item}")
             else:
                 self._note(at, item, "not_for_this_day")
+        elif e.kind == EventKind.OUTAGE_NOTICE:
+            self._seen(e, change)
+            self._triage(e)
         else:
-            self._seen(e, change, routed="notice_triage (week 4)")
+            self._seen(e, change)
 
     def _concerns_day(self, e: Event, before: Event | None) -> bool:
         """The fact (or the version it replaces) limits a slot of D."""
@@ -580,8 +677,9 @@ def replay_day(
     events: list[Event],
     settings_sha256: str,
     out_dir: Path | None = None,
+    classifier: Classifier | None = None,
 ) -> ReplayResult:
-    return Replay(day, settings, src, settings_sha256, out_dir).run(events)
+    return Replay(day, settings, src, settings_sha256, out_dir, classifier).run(events)
 
 
 def _durable_write(path: Path, text: str) -> None:

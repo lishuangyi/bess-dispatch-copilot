@@ -119,6 +119,42 @@ class ExceptionRules(BaseModel):
     escalation_owner: Literal["operator", "asset_manager", "trader"] = "asset_manager"
 
 
+class SiteIdentity(BaseModel):
+    """How third parties name the site in notices (synthetic identifiers, not real EIC codes)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    eic: tuple[str, ...] = ()  # the site's own unit and its dedicated grid connection
+    names: tuple[str, ...] = ()  # names a publisher may write instead of an EIC (matched as whole words)
+    description: str = ""  # one plain sentence for the model classifiers: what the site is and where it connects
+
+
+class ModelSettings(BaseModel):
+    """A local model behind the triage adapter. `digest` pins the Ollama model; a recorded reply is used only
+    for the same model, digest and request."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    name: str
+    digest: str = Field(pattern=r"^[0-9a-f]{12,64}$")
+    api: Literal["chat", "systemone"]
+    base_url: str = "http://localhost:11434"
+    timeout_s: float = Field(default=300.0, gt=0)
+    seed: int = 0
+
+
+class NoticeRules(BaseModel):
+    """Notice triage. `method` picks the label source (rules or a local model); the field checks after it are code
+    and the same for every method. `min_adopt_probability` (systemone models only): an adopt scored below it becomes
+    escalate. Lock thresholds on the development set only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "notice_triage/1"
+    method: str = "rules"  # "rules" or a key of `models`
+    escalation_owner: Literal["operator", "asset_manager", "trader"] = "operator"
+    site: SiteIdentity = SiteIdentity()
+    models: dict[str, ModelSettings] = Field(default_factory=dict)
+    min_adopt_probability: float = Field(default=0.0, ge=0, le=1)
+
+
 class SiteSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     site_id: str
@@ -134,6 +170,7 @@ class SiteSettings(BaseModel):
     approval: ApprovalRules = ApprovalRules()
     forms: FormRules = FormRules()
     exception: ExceptionRules = ExceptionRules()
+    notices: NoticeRules = NoticeRules()
 
     @classmethod
     def load(cls, name: str = "site_battery.yaml", config_dir: Path = CONFIG_DIR) -> SiteSettings:

@@ -1,0 +1,9 @@
+name: notice_named
+description: Like notice_own, but the publisher leaves the EIC blank and names the transformer only in text ("Umspannwerk Altdorf Trafo 2", German remarks). The rules baseline escalates (a site name in free text is not enough for it) and the approved plan is frozen unchanged; a model that reads the text adopts and re-plans (draft 02); the trader approves whatever draft is pending at 11:20.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-t2-0310, publisher: "Synthetic Grid GmbH", asset_type: transmission,
+     unit_name: "Umspannwerk Altdorf Trafo 2", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Batteriespeicher am Trafo 2: maximal 0,6 MW während der Arbeiten."}

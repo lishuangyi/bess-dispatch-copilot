@@ -2,6 +2,7 @@
 
 Triggers, once a draft exists (before that, a change is simply picked up by the first solve):
   - an asset_status event of the site overlapping D (derate, stored-energy window), new, revised or retracted;
+  - a notice adopted by notice triage (an asset_status limit from source notice_triage), or its withdrawal;
   - an operator policy form overlapping D;
   - a forecast revision after forecast readiness was final.
 

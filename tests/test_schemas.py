@@ -99,7 +99,7 @@ def test_event_round_trips_through_json_with_its_payload_type():
         version=1,
         available_at=EFF,
         effective_at=EFF,
-        payload=OutageNoticePayload(text="derate", available_mw=0.6),
+        payload=OutageNoticePayload(message_id="m1", publisher="p", remarks="derate", available_mw=0.6),
     )
     back = Event.model_validate_json(e.model_dump_json())
     assert back == e and isinstance(back.payload, OutageNoticePayload)

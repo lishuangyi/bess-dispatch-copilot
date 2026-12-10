@@ -12,7 +12,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-SCHEMA_VERSION = "3"  # 2: escalation, forecast_issued events; 3: approval actions, draft ids, plan targets
+SCHEMA_VERSION = "4"  # 2: escalation, forecast_issued events; 3: approval actions, draft ids, plan targets;
+# 4: structured outage notices, notice triage records with the classifier's answer
 
 
 def _utc(t: dt.datetime) -> dt.datetime:
@@ -58,14 +59,33 @@ EVENT_PRECEDENCE = {
 
 
 class OutageNoticePayload(Frozen):
-    """A synthetic outage or derate notice. `text` is untrusted data, never instructions."""
+    """A synthetic urgent market message about an unavailability, with field names after the public EEX Transparency
+    fields. The structured fields are what a publisher filled in, possibly incomplete; `unit_name` and `remarks` are
+    free text written by a third party: untrusted data, never instructions.
+
+    The event's effective interval is [event_start, event_stop) when both are given; otherwise the scenario sets it
+    from what is known, and triage treats a missing field as missing."""
 
     kind: Literal[EventKind.OUTAGE_NOTICE] = EventKind.OUTAGE_NOTICE
-    text: str = Field(max_length=4000)
-    asset_hint: str | None = None
+    message_id: Id
+    event_status: Literal["active", "dismissed"] = "active"
+    unavailability_type: Literal["planned", "unplanned"] = "planned"
+    publisher: str = Field(max_length=200)
+    asset_eic: str | None = Field(default=None, max_length=32)  # EIC of the affected unit or connection, if given
+    asset_type: Literal["production", "consumption", "storage", "transmission"] | None = None
+    unit_name: str | None = Field(default=None, max_length=200)
+    bidding_zone: str | None = Field(default=None, max_length=32)
+    installed_mw: float | None = Field(default=None, ge=0)
     available_mw: float | None = Field(default=None, ge=0)
-    period_start: UtcDatetime | None = None
-    period_end: UtcDatetime | None = None
+    event_start: UtcDatetime | None = None
+    event_stop: UtcDatetime | None = None
+    remarks: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _check(self) -> OutageNoticePayload:
+        if self.event_start is not None and self.event_stop is not None and self.event_stop <= self.event_start:
+            raise ValueError("event_stop must be after event_start")
+        return self
 
 
 class AssetStatusPayload(Frozen):
@@ -302,7 +322,7 @@ class DecisionRecord(Frozen):
     """One append-only decision. A status change is a new record naming `prior_record_id`; nothing is rewritten.
     `prev_record_hash` and `record_hash` are set by the decision log when the record is appended."""
 
-    schema_version: Literal["3"] = SCHEMA_VERSION
+    schema_version: Literal["4"] = SCHEMA_VERSION
     record_id: Id
     prior_record_id: Id | None = None
     draft_id: Id | None = None  # the queued draft this record creates or acts on
@@ -350,7 +370,7 @@ class InputRef(Frozen):
 
 
 class SnapshotManifest(Frozen):
-    schema_version: Literal["3"] = SCHEMA_VERSION
+    schema_version: Literal["4"] = SCHEMA_VERSION
     site_id: Id
     delivery_day: dt.date
     as_of: UtcDatetime

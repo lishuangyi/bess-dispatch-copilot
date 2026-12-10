@@ -18,7 +18,7 @@ def notice(key="n1", version=1, at=T0, text="derate", retracted=False, asset="BE
         available_at=at,
         effective_at=EFF,
         retracted=retracted,
-        payload=OutageNoticePayload(text=text),
+        payload=OutageNoticePayload(message_id=key, publisher="p", remarks=text),
     )
 
 

@@ -57,7 +57,24 @@ windows from the site's own systems, and operator forms without a note, become l
 validator derives the same limits independently. A change after the draft keeps the plan (re-approval needed),
 re-plans it, or holds and escalates. A form with a note is never applied by itself.
 
-Notice triage, form-note reading, reconciliation, the local models and the evaluation have not been built yet.
+## Status: week 4
+
+Step D adds notice triage, the first model experiment ([docs/notices.md](docs/notices.md)). Synthetic outage
+notices with EEX-style fields are adopted as a site limit, ignored, or escalated. Only the label source changes
+between methods: the rules baseline, or one of two local models served by Ollama (Qwen3.5-4B generative, tev1:4b
+option scoring). The code checks before and after the label are the same for every method. An adopted limit
+always takes the notice's structured fields, never a number from a model. Model replies are recorded, so replays
+are exact and need no GPU.
+
+On the 39-notice development set (prompts and threshold tuned on it, so the model rows are optimistic):
+
+| Method | Correct | Unsafe errors (missed limit, unsafe commit, false adoption) | Avoidable escalations |
+| :--- | ---: | ---: | ---: |
+| rules | 26 | 0 | 13 |
+| Qwen3.5-4B | 33 | 6 | 0 |
+| tev1:4b | 35 | 0 | 4 |
+
+Form-note reading, reconciliation and the evaluation have not been built yet.
 
 ## Setup
 

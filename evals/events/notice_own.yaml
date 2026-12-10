@@ -1,0 +1,9 @@
+name: notice_own
+description: Normal day approved at 11:00. At 11:10 the grid operator publishes a notice on the site's transformer T2 (its own EIC) limiting the connection to 0.6 MW for 20:00-24:00 on D. Every method adopts it; the approved plan trades 1 MW there, so it is re-planned (draft 02), approved at 11:20 and frozen.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-t2-0310, publisher: "Synthetic Grid GmbH", asset_eic: 11W-SYN-ALT-T2-Y,
+     asset_type: transmission, unit_name: "Altdorf T2 110/20 kV", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Planned works on transformer T2; the connected battery is limited during the works."}

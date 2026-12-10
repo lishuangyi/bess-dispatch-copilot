@@ -72,3 +72,26 @@ exception:
   min_uplift_eur: 25.0                   # re-plan a still-valid draft only for a larger forecast-valued gain;
                                          # placeholder, to be locked on development days only
   escalation_owner: asset_manager        # who answers a hold
+
+# Notice triage (week 4). Synthetic outage notices only; the identifiers below are made up for the scenarios.
+notices:
+  version: notice_triage/1
+  method: rules                          # rules | qwen | tev1 (one component swapped at a time)
+  escalation_owner: operator
+  site:
+    eic: ["11W-SYN-BESS01-X", "11W-SYN-ALT-T2-Y"]   # the battery unit and its dedicated transformer T2
+    names: ["BESS-01", "BESS Altdorf", "Altdorf"]       # any whole-word hit makes the rules escalate
+    description: >-
+      Battery BESS-01 (1.0 MW / 2.0 MWh) in bidding zone DE-LU. It is connected to the 110 kV grid only through
+      transformer T2 at substation Altdorf; transformer T1 at the same substation serves other parties.
+  min_adopt_probability: 0.6             # systemone only: an adopt scored below it escalates (dev set v1, swept
+                                         # 0.45-0.65; locked on the development set only)
+  models:
+    qwen:
+      name: "qwen3.5:4b"
+      digest: 2a654d98e6fb
+      api: chat
+    tev1:
+      name: "tev1:4b-q4_K_M"
+      digest: 608e3a13eec3
+      api: systemone

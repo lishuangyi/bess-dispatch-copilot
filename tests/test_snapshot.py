@@ -201,7 +201,7 @@ def notice(key, version, avail, text="BESS-01 derate to 0.6 MW", eff=None):
         available_at=avail,
         effective_at=eff,
         effective_until=eff + dt.timedelta(hours=4),
-        payload=OutageNoticePayload(text=text, available_mw=0.6),
+        payload=OutageNoticePayload(message_id=key, publisher="p", remarks=text, available_mw=0.6),
     )
 
 

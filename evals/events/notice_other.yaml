@@ -1,0 +1,8 @@
+name: notice_other
+description: Normal day approved at 11:00; at 10:40 a notice on transformer T1 at the same substation (other parties; T2 not affected) arrives. The correct triage is ignore; the rules baseline escalates because "Altdorf" is named. The approved plan is frozen either way.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 10:40", key: msg-t1-0310, publisher: "Synthetic Grid GmbH", asset_eic: 11W-SYN-ALT-T1-Z,
+     asset_type: transmission, unit_name: "Altdorf T1 110/20 kV", installed_mw: 40.0, available_mw: 0.0,
+     from: "D 08:00", until: "D 15:00", remarks: "Transformer T1 out of service for oil change. T2 is not affected."}
