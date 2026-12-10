@@ -309,6 +309,8 @@ def invariance(day: dt.date, variant, control) -> list[str]:
             what = x or y
             keys = sorted(k2 for k2 in set(x or {}) | set(y or {}) if (x or {}).get(k2) != (y or {}).get(k2))
             diffs.append(f"record {k} ({what['node']} {what['choice']}) differs in {', '.join(keys[:6])}")
+            if len(diffs) >= 3:
+                break
     return diffs
 
 

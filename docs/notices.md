@@ -20,7 +20,12 @@ untrusted data. No EEX or ENTSO-E data is downloaded.
 The site is described in `configs/site_battery.yaml`, with made-up identifiers. BESS-01 is connected only through
 transformer T2 at substation Altdorf. Transformer T1 at the same substation serves other parties.
 
-## The node (`notice_triage/1`)
+## The node (`notice_triage/2`)
+
+Since `notice_triage/2` (week 5), a notice that names the site's own EIC is treated as adopted whatever the
+label says, and its structured fields decide. See [CASE_STUDIES.md](CASE_STUDIES.md), case 1. The dev results
+below are for `notice_triage/1`.
+
 
 Only step 2 differs between methods:
 

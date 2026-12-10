@@ -467,6 +467,7 @@ class Replay:
             answer=answer,
             rated_mw=self.battery.p_max_mw,
             foreign_eic=p.asset_eic is not None and p.asset_eic not in self.s.notices.site.eic,
+            own_eic=p.asset_eic in self.s.notices.site.eic,
             prior_adoption=prior.event_id if prior else None,
             owner=Role(self.s.notices.escalation_owner),
             respond_by=self._respond_by(at),

@@ -100,6 +100,30 @@ are checked independently against bess's files.
 
 Only two of the days involve a model. Nothing is sealed yet.
 
+## Status: week 5
+
+The sealed sets were committed (`evals/SEALED.sha256`) before any run on them. They are 36 replay days, 12 stress
+variants, 40 notices and 18 form notes. Sealed Qwen runs use a pinned llama-server ([docs/models.md](docs/models.md)).
+
+Results ([docs/sealed_results.md](docs/sealed_results.md)):
+
+| Notice triage | Note reader | Sealed days passed |
+| :--- | :--- | ---: |
+| rules | rules | 34/36 |
+| one model | rules | 34–35/36 |
+| rules | Qwen | 35/36 |
+| tev1 | Qwen | 36/36 |
+
+- **Repeats.** Three runs of each configuration were identical, so pass^3 equals the single-run count.
+- **Notices.** Rules 27/40, Qwen 31/40, tev1 34/40.
+- **Form notes.** Rules 7/18, Qwen 13/18.
+- **Stress.** The post-gate leak variants are invariant for every method. Injected text made Qwen ignore an
+  own-EIC notice.
+
+That injection led to a fix, `notice_triage/2`: the site's own EIC overrides a model label. It was validated on dev
+and re-run on the sealed sets as a regression run, not a confirmation. [docs/CASE_STUDIES.md](docs/CASE_STUDIES.md)
+gives three failure traces.
+
 ## Setup
 
 ```bash

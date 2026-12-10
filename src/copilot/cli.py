@@ -222,7 +222,8 @@ def _eval(args) -> None:
             verified = False
         sc = score(case, method, res.records, res.plans, settings, verified)
         if case.invariant_against:
-            control = run(case, Scenario.load(Path(case.invariant_against)), src, None)
+            # the control writes its log too: record and snapshot hashes exist only for a logged run
+            control = run(case, Scenario.load(Path(case.invariant_against)), src, runs / f"{case.id}_control")
             sc.not_invariant = invariance(case.day, res.records, control.records)
         rows.append(sc)
     valid = [r for r in rows if not r.invalid]

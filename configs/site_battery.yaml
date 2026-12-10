@@ -79,7 +79,7 @@ exception:
 
 # Notice triage (week 4). Synthetic outage notices only; the identifiers below are made up for the scenarios.
 notices:
-  version: notice_triage/1
+  version: notice_triage/2              # /2 (2026-12-10): the site's own EIC overrides the label
   method: rules                          # rules | qwen | tev1 (one component swapped at a time)
   escalation_owner: operator
   site:

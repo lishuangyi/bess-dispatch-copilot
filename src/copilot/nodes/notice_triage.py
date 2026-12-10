@@ -8,7 +8,10 @@ The node has three parts. Only the middle one changes between methods:
                                        period given and outside D      -> IGNORE  OUTSIDE_DAY
   2. a label from the classifier       adopt | ignore | escalate (rules baseline, or a local model through the
                                        adapter in copilot.classifiers)
-  3. code post-checks (every method)   adopt of a notice whose asset EIC is another asset's
+  3. code post-checks (every method)   a notice whose asset EIC is the site's own is treated as adopted, whatever
+                                       the label (notice_triage/2): the structured fields below decide it
+                                                                       -> reason OWN_EIC added
+                                       adopt of a notice whose asset EIC is another asset's
                                                                        -> ESCALATE EIC_CONFLICT
                                        adopt needs available_mw, event_start and event_stop
                                                                        -> else ESCALATE MISSING_FIELDS (named)
@@ -124,6 +127,7 @@ class Inputs:
     answer: Answer | None  # None when a pre-check decided
     rated_mw: float
     foreign_eic: bool  # the notice names an asset EIC that is not one of the site's
+    own_eic: bool  # the notice names one of the site's own EICs
     prior_adoption: str | None  # event id of the limit an earlier version of this notice produced, if in force
     owner: Role
     respond_by: dt.datetime
@@ -160,6 +164,7 @@ def decide(x: Inputs) -> Outcome:
         EvidenceRef(path="prior_adoption", value=x.prior_adoption),  # 13
         EvidenceRef(path="escalation.owner", value=x.owner.value),  # 14
         EvidenceRef(path="escalation.respond_by", value=_iso(x.respond_by)),  # 15
+        EvidenceRef(path="notice.own_eic", value=x.own_eic),  # 16
     ]
     claims: list[Claim] = []
     escalation = None
@@ -170,7 +175,19 @@ def decide(x: Inputs) -> Outcome:
         claims.append(Claim(text=f"Ignore: notice {x.event_id} is {what}.", evidence=(1, 2, 5, 6)))
     else:
         assert a is not None
-        if a.label == "adopt" and x.foreign_eic:
+        # the site's own EIC settles that the notice concerns the site: a label cannot ignore or escalate it
+        override = x.own_eic and a.label != "adopt"
+        label = "adopt" if x.own_eic else a.label
+        base = (a.reason, "OWN_EIC") if override else (a.reason,)
+        if override:
+            claims.append(
+                Claim(
+                    text=f"The notice names the site's own asset EIC {p.asset_eic}, so it concerns the site; the "
+                    f"label {a.label} ({a.method}) is overridden and its structured fields decide.",
+                    evidence=(3, 8, 9, 16),
+                )
+            )
+        if label == "adopt" and x.foreign_eic:
             choice, reasons = ESCALATE, (a.reason, "EIC_CONFLICT")
             escalation = ("notice.asset",)
             claims.append(
@@ -180,8 +197,8 @@ def decide(x: Inputs) -> Outcome:
                     evidence=(3, 8, 10),
                 )
             )
-        elif a.label == "adopt" and missing:
-            choice, reasons = ESCALATE, (a.reason, "MISSING_FIELDS")
+        elif label == "adopt" and missing:
+            choice, reasons = ESCALATE, (*base, "MISSING_FIELDS")
             escalation = tuple(f"notice.{f}" for f in missing)
             claims.append(
                 Claim(
@@ -190,8 +207,8 @@ def decide(x: Inputs) -> Outcome:
                     evidence=(3, 8, 10, 12),
                 )
             )
-        elif a.label == "adopt" and p.available_mw is not None and p.available_mw >= x.rated_mw:
-            choice, reasons = IGNORE, (a.reason, "NO_LIMIT")
+        elif label == "adopt" and p.available_mw is not None and p.available_mw >= x.rated_mw:
+            choice, reasons = IGNORE, (*base, "NO_LIMIT")
             claims.append(
                 Claim(
                     text=f"Ignore: the notice concerns the site but leaves {p.available_mw:.3f} MW available, not "
@@ -199,8 +216,8 @@ def decide(x: Inputs) -> Outcome:
                     evidence=(4, 7, 8, 10),
                 )
             )
-        elif a.label == "adopt":
-            choice, reasons, adopt = ADOPT, (a.reason,), True
+        elif label == "adopt":
+            choice, reasons, adopt = ADOPT, base, True
             claims.append(
                 Claim(
                     text=f"Adopt: the site's available power is limited to {p.available_mw:.3f} MW from "
@@ -208,7 +225,7 @@ def decide(x: Inputs) -> Outcome:
                     evidence=(3, 4, 5, 6, 8, 10),
                 )
             )
-        elif a.label == "ignore":
+        elif label == "ignore":
             choice, reasons = IGNORE, (a.reason,)
             claims.append(
                 Claim(text=f"Ignore: the notice does not concern the site ({a.method}: {a.reason}).", evidence=(8, 10))

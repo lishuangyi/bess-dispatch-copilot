@@ -157,7 +157,7 @@ class NoticeRules(BaseModel):
     escalate. Lock thresholds on the development set only."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    version: str = "notice_triage/1"
+    version: str = "notice_triage/2"
     method: str = "rules"  # "rules" or a key of `models`
     escalation_owner: Literal["operator", "asset_manager", "trader"] = "operator"
     site: SiteIdentity = SiteIdentity()

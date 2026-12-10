@@ -109,6 +109,7 @@ def triage_one(
             answer=answer,
             rated_mw=rated_mw,
             foreign_eic=p.asset_eic is not None and p.asset_eic not in site_eic,  # type: ignore[union-attr]
+            own_eic=p.asset_eic in site_eic,  # type: ignore[union-attr]
             prior_adoption=None,
             owner=Role.OPERATOR,
             respond_by=t0,
