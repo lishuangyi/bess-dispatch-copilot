@@ -1,0 +1,14 @@
+id: dev11
+family: approval
+day: 2026-06-14
+scenario: evals/events/no_approval.yaml
+description: Nobody approves. Remind at 11:45; the draft expires at the gate and there is no bid; both stages reconcile (no award, reserves only).
+premises: {xgb_ratio_at_most: 1.10}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:45 draft_approval REMIND DRAFT_PENDING"
+  - "D-1 12:00 draft_approval EXPIRE DRAFT_NOT_APPROVED"
+  - "D-1 12:00 draft_approval NO_BID DRAFT_NOT_APPROVED"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

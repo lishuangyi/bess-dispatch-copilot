@@ -87,7 +87,18 @@ escalates every note. Qwen3.5-4B proposes a field diff, which code checks and a 
 new form version. On 14 dev forms, the rules baseline gets 6 right and Qwen gets 12, with no unsafe proposal. The
 prompt was tuned on the same set, so 12/14 is optimistic.
 
-The scored evaluation over scripted dev days has not been built yet.
+`copilot eval --split dev` ([docs/evaluation.md](docs/evaluation.md)) replays 12 development days through
+settlement. It scores each day's decision records against a hand-written expected sequence. Each case's data premises
+are checked independently against bess's files.
+
+| Configuration | Days passed |
+| :--- | ---: |
+| Rules baselines | 10/12 |
+| Model notice triage alone | 11/12 |
+| Model note reader alone | 11/12 |
+| tev1 triage and the Qwen note reader | 12/12 |
+
+Only two of the days involve a model. Nothing is sealed yet.
 
 ## Setup
 

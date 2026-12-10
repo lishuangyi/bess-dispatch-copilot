@@ -1,0 +1,13 @@
+id: dev04
+family: forecast
+day: 2026-05-14
+scenario: evals/events/incomplete_forecast.yaml
+description: The XGB forecast is issued with four empty slots, so readiness falls back to the naive forecast at once.
+premises: {xgb_ratio_at_most: 1.10}
+expected:
+  - "D-1 07:45 forecast_readiness fallback_naive FORECAST_INCOMPLETE"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

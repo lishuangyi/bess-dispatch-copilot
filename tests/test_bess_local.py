@@ -153,3 +153,10 @@ def test_reconciliation_ledger_matches_bess_own_settlement(env, day):
     gate = next(r for r in res.records if r.choice == "FREEZE")
     if res.plans[gate.plan_hash].forecast_source == "xgb":
         assert ev["ledger.ledger_da_cash_eur"] == pytest.approx(bess["da_eur"], abs=1e-4)
+
+
+def test_every_dev_case_premise_holds_on_bess_data(env):
+    from copilot.cases import check_premises, load_cases
+
+    s, src, _ = env
+    assert {c.id: check_premises(c, s, src) for c in load_cases("dev")} == {f"dev{k:02d}": [] for k in range(1, 13)}

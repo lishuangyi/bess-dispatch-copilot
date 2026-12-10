@@ -1,0 +1,19 @@
+id: dev10
+family: form
+day: 2026-09-14
+scenario: evals/events/form_cycles.yaml
+description: A complete form at 11:10 limits D to 1.0 cycle on stored charge (2.0 MWh). bess's plan stores more, so the approved draft is re-planned; approved at 11:20.
+premises:
+  xgb_ratio_at_most: 1.10
+  stored_charge_above_mwh: 2.0
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception REPLAN PLAN_INVALID"
+  - "D-1 11:10 draft_approval SUPERSEDE -"
+  - "D-1 11:10 draft_approval QUEUE -"
+  - "D-1 11:20 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

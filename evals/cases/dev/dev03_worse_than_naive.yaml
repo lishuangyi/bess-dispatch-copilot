@@ -1,0 +1,13 @@
+id: dev03
+family: forecast
+day: 2026-07-30
+scenario: evals/events/normal.yaml
+description: Real data. Over the 14 days before D the XGB forecast's error exceeds 1.10 x the seasonal-naive error, so readiness falls back to the naive forecast; the rest is a normal day.
+premises: {xgb_ratio_above: 1.10}
+expected:
+  - "D-1 07:45 forecast_readiness fallback_naive FORECAST_WORSE_THAN_NAIVE"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

@@ -1,0 +1,14 @@
+id: dev08
+family: notice
+day: 2026-04-21
+scenario: evals/events/notice_other.yaml
+description: Nothing to do. A notice on transformer T1 at the site's substation (other parties; the remarks say T2 is not affected). Ignore it; the approved plan is frozen.
+premises: {xgb_ratio_at_most: 1.10}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 10:40 notice_triage IGNORE"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

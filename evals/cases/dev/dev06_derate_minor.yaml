@@ -1,0 +1,19 @@
+id: dev06
+family: exception
+day: 2026-02-14
+scenario: evals/events/derate_minor.yaml
+description: Nothing to change. A 1.5 MWh stored-energy cap for 20:00-24:00 that bess's plan already respects; the plan is kept and re-queued on the new snapshot, approved again at 11:20.
+premises:
+  xgb_ratio_at_most: 1.10
+  energy_within: [{from: "D 20:00", until: "D+1 00:00"}, 1.5]
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception KEEP PLAN_STILL_VALID"
+  - "D-1 11:10 draft_approval SUPERSEDE -"
+  - "D-1 11:10 draft_approval QUEUE -"
+  - "D-1 11:20 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

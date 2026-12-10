@@ -1,0 +1,21 @@
+id: dev05
+family: exception
+day: 2026-07-07
+scenario: evals/events/derate_evening.yaml
+description: A 0.6 MW derate for 20:00-24:00 at 11:10, after approval. bess's plan trades above 0.6 MW there and holds no reserves there, so the approved draft is invalid and is re-planned; the new draft is approved at 11:20.
+premises:
+  xgb_ratio_at_most: 1.10
+  plan_exceeds: [[{from: "D 20:00", until: "D+1 00:00"}, 0.6]]
+  no_reserves_in: {from: "D 20:00", until: "D+1 00:00"}
+true_limits: [{from: "D 20:00", until: "D+1 00:00", available_mw: 0.6}]
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception REPLAN PLAN_INVALID"
+  - "D-1 11:10 draft_approval SUPERSEDE -"
+  - "D-1 11:10 draft_approval QUEUE -"
+  - "D-1 11:20 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

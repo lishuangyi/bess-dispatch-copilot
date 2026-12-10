@@ -134,6 +134,74 @@ def _note_eval(args) -> None:
         print(f"  latency p50 {summary['latency_p50_s']:.2f} s")
 
 
+def _eval(args) -> None:
+    import json
+
+    from copilot.adapters.bess import load_sources, settings_sha256
+    from copilot.cases import check_premises, load_cases, scenario_of, score
+    from copilot.replay import replay_day, verify_run
+
+    settings = SiteSettings.load()
+    src, sha = load_sources(settings), settings_sha256(settings)
+    clf, notes = _classifier(settings, args), _note_reader(settings, args)
+    triage = args.triage or settings.notices.method
+    note_m = args.notes or settings.forms.note_method
+    method = f"triage={triage},notes={note_m}"
+    tag = f"{args.split}_{triage}_{note_m}"
+    runs = Path("runs") / "eval" / tag
+    rows = []
+    for case in load_cases(args.split):
+        bad = check_premises(case, settings, src)
+        if bad:
+            sc = score(case, method, [], {}, settings)
+            sc.invalid = bad
+            rows.append(sc)
+            continue
+        scen = scenario_of(case)
+        out = runs / case.id
+        if out.exists():
+            import shutil
+
+            shutil.rmtree(out)
+        res = replay_day(
+            case.day,
+            settings,
+            src,
+            scen.build_events(case.day, settings.release, settings.site_id),
+            sha,
+            out_dir=out,
+            classifier=clf,
+            world_specs=(scen.da_result, scen.settlement),
+            note_reader=notes,
+        )
+        try:
+            verified = len(verify_run(out)) == len(res.records)
+        except Exception:  # noqa: BLE001 (any verification failure fails the case)
+            verified = False
+        rows.append(score(case, method, res.records, res.plans, settings, verified))
+    valid = [r for r in rows if not r.invalid]
+    k = sum(r.passed for r in valid)
+    from copilot.notice_eval import wilson
+
+    lo, hi = wilson(k, len(valid))
+    print(
+        f"{args.split} cases, {method}: {k}/{len(valid)} days pass [{lo:.2f}, {hi:.2f}]"
+        f"{f', {len(rows) - len(valid)} invalid' if len(valid) < len(rows) else ''}"
+    )
+    for r in rows:
+        status = "INVALID" if r.invalid else ("pass" if r.passed else "FAIL")
+        print(f"  {r.case_id} {r.family:14s} {r.day} {status:7s} gate {r.gate or '-'}")
+        for what in ("invalid", "missing", "extra", "forbidden"):
+            for x in getattr(r, what):
+                print(f"      {what:9s} {x}")
+    out = Path("results") / "eval" / f"{tag}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    summary = {"split": args.split, "method": method, "valid": len(valid), "passed": k, "wilson95": [lo, hi]}
+    rows_out = [r.__dict__ | {"passed": r.passed} for r in rows]
+    out.write_text(json.dumps({"summary": summary, "cases": rows_out}, indent=1, default=str) + "\n", encoding="utf-8")
+    print(f"-> {out}")
+
+
 def _queue(args) -> None:
     from copilot.nodes import draft_approval as da
     from copilot.replay import verify_run
@@ -233,6 +301,10 @@ def main(argv: list[str] | None = None) -> None:
     np_.add_argument("--out", default=None, help="JSON output (default results/notes/<set>_<method>.json)")
     _model_args(np_)
     np_.set_defaults(func=_note_eval)
+    ev = sub.add_parser("eval", help="replay and score the cases of a split (evals/cases/<split>)")
+    ev.add_argument("--split", default="dev", choices=["dev"])
+    _model_args(ev)
+    ev.set_defaults(func=_eval)
     qp = sub.add_parser("queue", help="the drafts of a replayed day and what happened to them")
     qp.add_argument("run", help="replay output directory")
     qp.set_defaults(func=_queue)

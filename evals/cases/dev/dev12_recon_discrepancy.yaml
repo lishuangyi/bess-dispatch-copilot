@@ -1,0 +1,15 @@
+id: dev12
+family: reconciliation
+day: 2026-09-02
+scenario: evals/events/recon_discrepancy.yaml
+description: A normal day whose statement carries known errors - a delivery shortfall in the traded slots of 17:00-21:00, extra cash on 12:00-13:00 and FCR pay 3 EUR short. The DA result is consistent; the statement is flagged with all three.
+premises:
+  xgb_ratio_at_most: 1.10
+  plan_exceeds: [[{from: "D 12:00", until: "D 13:00"}, 0.0], [{from: "D 17:00", until: "D 21:00"}, 0.0]]
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation FLAG CASH_MISMATCH,DELIVERY_SHORTFALL,FCR_PAY_MISMATCH"

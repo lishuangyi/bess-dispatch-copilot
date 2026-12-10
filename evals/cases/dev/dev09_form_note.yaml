@@ -1,0 +1,24 @@
+id: dev09
+family: form
+day: 2026-03-28
+scenario: evals/events/form_note_confirmed.yaml
+description: A 0.6 MW form for 20:00-22:00 with the note "the works last until 24:00". The note can be written as effective_until 24:00, so propose it; the asset manager confirms at 10:55, and the confirmed form invalidates the approved plan (it trades above 0.6 MW in 20:00-24:00, no reserves there), so re-plan; approved at 11:20.
+premises:
+  xgb_ratio_at_most: 1.10
+  plan_exceeds: [[{from: "D 20:00", until: "D+1 00:00"}, 0.6]]
+  no_reserves_in: {from: "D 20:00", until: "D+1 00:00"}
+true_limits: [{from: "D 20:00", until: "D+1 00:00", available_mw: 0.6}]
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 10:30 draft_approval APPROVE -"
+  - "D-1 10:40 form_intake PROPOSE NOTE_READ"
+  - "D-1 10:40 pre_gate_exception HOLD FORM_HAS_NOTE"
+  - "D-1 10:55 form_intake CONFIRMED CONFIRMED_BY_HUMAN"
+  - "D-1 10:55 pre_gate_exception REPLAN PLAN_INVALID"
+  - "D-1 10:55 draft_approval SUPERSEDE -"
+  - "D-1 10:55 draft_approval QUEUE -"
+  - "D-1 11:20 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"
