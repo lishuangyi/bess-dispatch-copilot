@@ -74,7 +74,7 @@ def test_forbidden_behaviours(normal):
 
 def test_dev_cases_are_well_formed():
     cases = load_cases("dev")
-    assert len(cases) == 12 and len({c.id for c in cases}) == 12 and len({c.day for c in cases}) == 12
+    assert len(cases) == 13 and len({c.id for c in cases}) == 13 and len({c.day for c in cases}) == 13
     assert {c.family for c in cases} == {
         "normal",
         "forecast",

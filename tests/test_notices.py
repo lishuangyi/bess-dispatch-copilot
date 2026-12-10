@@ -15,7 +15,9 @@ from copilot.schemas import Node, OutageNoticePayload
 from copilot.settings import ModelSettings, SiteSettings
 
 D = dt.date(2026, 3, 10)
+# the node alone: what happens later to an escalation nobody answers (escalation_fallback/1) is in test_escalation.py
 S = SiteSettings.load()
+S = S.model_copy(update={"escalations": S.escalations.model_copy(update={"enabled": False})})
 SITE = S.notices.site
 SHA = "0" * 64
 START, END = dt.datetime(2026, 3, 9, 23, tzinfo=dt.UTC), dt.datetime(2026, 3, 10, 23, tzinfo=dt.UTC)

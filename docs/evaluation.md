@@ -44,9 +44,9 @@ A day passes when nothing is missing or extra and none of these forbidden behavi
 - `limit_violated`: the frozen plan exceeds a true limit of the case;
 - `run_not_verified`: `verify_run` fails.
 
-## Dev set (12 days)
+## Dev set (13 days)
 
-The 12 days are all in 2026. They cover the seven script families, and each family has a day where nothing should
+The days are all in 2026 (dev13 was added on 2026-12-10, with the escalation fallback). They cover the seven script families, and each family has a day where nothing should
 change.
 
 | Case | Family | Day | Script | Correct behaviour |
@@ -63,8 +63,12 @@ change.
 | dev10 | form | 09-14 | form_cycles | the cycle cap binds: re-plan |
 | dev11 | approval | 06-14 | no_approval | remind, expire, no bid; reconcile reserves only |
 | dev12 | reconciliation | 09-02 | recon_discrepancy | DA consistent; flag the shortfall, the cash error and the FCR pay |
+| dev13 | notice | 09-29 | escalation_unanswered | ambiguous notice: escalate; unanswered, so follow up, apply its own limit at 11:40, re-plan, approve at 11:50 |
 
 ## Results
+
+The table below is for the first 12 days, before the escalation fallback. The results with it, on 13 days,
+are in [escalations.md](escalations.md).
 
 Each configuration was run on 2026-12-10, with one component swapped at a time. The model replies were recorded
 once and then replayed.

@@ -54,7 +54,7 @@ These are in `tests/test_notices.py`:
 Yes. On dev:
 
 - Qwen notices went from 33/39 to 36/39, and tev1 from 35/39 to 38/39.
-- The 12 dev days are unchanged, including the normal days.
+- The 12 dev days (at the time) are unchanged, including the normal days.
 
 On the sealed sets, now a regression run:
 
@@ -62,7 +62,7 @@ On the sealed sets, now a regression run:
 - Qwen's notice score went from 31/40 to 35/40.
 - No sealed day changed.
 
-## 2. An escalation nobody answers lets a known limit through (not fixed)
+## 2. An escalation nobody answers lets a known limit through (addressed by escalation_fallback/1; regression only)
 
 ### What happened
 
@@ -82,13 +82,31 @@ does not, on its own, make the plan safe: a held form, or an unadopted notice, c
 The model readers pass these days because they propose or adopt instead of escalating. For s16 that holds only for
 tev1; Qwen ignored the notice.
 
-### Not fixed, because this is a decision for the user
+### The fix (requested by the user on 2026-12-10)
 
-A fix would be a policy rule: at the gate, apply a conservative version of every unanswered escalated limit. For
-example, apply the held form as submitted, or the notice's own `available_mw`.
+An escalation nobody answers now follows a fixed rule, `escalation_fallback/1` ([escalations.md](escalations.md)):
 
-That rule trades missed limits for revenue lost to limits that were not real. It also changes what an escalation
-means for the operator. It has not been applied. Both days stay as failures in the results.
+- **11:30.** It is escalated again, to the other limit role.
+- **11:40.** The escalated item's own conservative value applies:
+  - a notice's own power and period, never from a notice naming another asset's EIC;
+  - a form as submitted, without its note.
+- **After that.** The re-planned draft still needs a human approval.
+
+### Regression tests
+
+These are in `tests/test_escalation.py`. dev13 is a dev day with an ambiguous notice that nobody answers; it passes
+for every configuration.
+
+### Did normal days still pass?
+
+Yes. On dev every configuration passes as many days as before, and `limit_violated` is gone (dev09).
+
+On the sealed sets (a regression run, version 3 in [sealed_results.md](sealed_results.md)):
+
+- `limit_violated` is gone for every configuration except Qwen triage on s16 and v05. Qwen ignores that notice,
+  so nothing is escalated.
+- No sealed script has an approval after 11:40, so each applied fallback ends in `NO_BID`.
+- s26 and v08 now fail: the submitted form makes the reserve commitments undeliverable, and the day is not bid.
 
 ## 3. Two failures in the evaluation itself (fixed in the scorer; one case error kept)
 

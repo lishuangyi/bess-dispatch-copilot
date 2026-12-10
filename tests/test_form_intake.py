@@ -15,7 +15,9 @@ from copilot.schemas import Node, PolicyForm
 from copilot.settings import ModelSettings, SiteSettings
 
 D = dt.date(2026, 3, 10)
+# the node alone: what happens later to an escalation nobody answers (escalation_fallback/1) is in test_escalation.py
 S = SiteSettings.load()
+S = S.model_copy(update={"escalations": S.escalations.model_copy(update={"enabled": False})})
 SHA = "0" * 64
 RATED, EMAX = 1.0, 2.0
 UTC = dt.UTC

@@ -46,6 +46,7 @@ from copilot.hashing import canonical_json, sha256_obj
 from copilot.late_snapshot import build_late_snapshot
 from copilot.limits import limits_from_snapshot
 from copilot.nodes import draft_approval as da
+from copilot.nodes import escalation as esc
 from copilot.nodes import forecast_readiness as fr
 from copilot.nodes import form_intake as fi
 from copilot.nodes import notice_triage as nt
@@ -58,6 +59,7 @@ from copilot.schemas import (
     ApprovalActionPayload,
     AssetStatusPayload,
     DecisionRecord,
+    EscalationAnswerPayload,
     Event,
     EventKind,
     FormReviewPayload,
@@ -74,6 +76,7 @@ from copilot.validator import validate_plan
 
 FORECAST_DEADLINE, APPROVAL_REMINDER, GATE_FREEZE = "forecast_deadline", "approval_reminder", "gate_freeze"
 DA_RESULT_DEADLINE, SETTLEMENT_DEADLINE = "da_result_deadline", "settlement_deadline"
+ESCALATION_FOLLOW_UP, ESCALATION_FALLBACK = "escalation_follow_up", "escalation_fallback"
 NOTICE_LIMIT_SOURCE = "notice_triage"  # source of the site limits adopted from notices
 
 
@@ -104,6 +107,11 @@ def clock_ticks(day: dt.date, settings: SiteSettings, until: str = "settlement")
         Tick(APPROVAL_REMINDER, cal.gate_closure_utc(day, c.approval_reminder_local)),
         Tick(GATE_FREEZE, cal.gate_closure_utc(day, settings.release.da_gate_local)),
     ]
+    if settings.escalations.enabled:
+        ticks += [
+            Tick(ESCALATION_FOLLOW_UP, cal.gate_closure_utc(day, settings.escalations.follow_up_local)),
+            Tick(ESCALATION_FALLBACK, cal.gate_closure_utc(day, settings.escalations.fallback_local)),
+        ]
     if until == "settlement":
         h, m = (int(x) for x in r.settlement_deadline_local.split(":"))
         settle = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(h, m), tzinfo=cal.ZONE).astimezone(dt.UTC)
@@ -164,6 +172,7 @@ class Replay:
         self.drafts: dict[str, da.Draft] = {}
         self.current: da.Draft | None = None  # the queue holds at most one current draft
         self.no_draft_reason: str | None = None  # DRAFT_BLOCKED / DRAFT_WITHDRAWN while there is no current draft
+        self.open: dict[str, esc.Open] = {}  # escalations waiting for a human, by the record that raised them
 
     # ----------------------------------------------------------------- helpers
 
@@ -485,9 +494,31 @@ class Replay:
                 latency_s=answer.latency_s,
                 request=answer.request_sha256,
             )
-        if not (out.adopt or out.withdraw):
-            return
-        src_ev = prior if out.withdraw else None
+        if out.record.choice == nt.ESCALATE:
+            o = esc.Open(
+                record_id=rid,
+                last=rid,
+                node=Node.NOTICE_TRIAGE,
+                kind="notice",
+                event=e,
+                raised_at=at,
+                owner=x.owner,
+                fields=out.record.escalation.fields if out.record.escalation else ("notice.asset",),
+            )
+        else:
+            self._close(e.fact_key, at, "decided", rid)
+        if out.adopt or out.withdraw:
+            self._put_limit(*self._notice_limit(e, rid, at, out.withdraw), rid, at)
+        if out.record.choice == nt.ESCALATE:
+            self._track(o, at)
+
+    def _notice_limit(self, e: Event, rid: str, at: dt.datetime, withdraw: bool) -> tuple[Event, Event | None]:
+        """The site limit a notice puts in force (source notice_triage), or the withdrawal of the one in force."""
+        p = e.payload
+        assert isinstance(p, OutageNoticePayload)
+        key = (NOTICE_LIMIT_SOURCE, e.dedupe_key)
+        prior = {x.fact_key: x for x in self.store.visible(at)}.get(key)
+        src_ev = prior if withdraw else None
         limit = Event(
             source=NOTICE_LIMIT_SOURCE,
             dedupe_key=e.dedupe_key,
@@ -496,17 +527,170 @@ class Replay:
             available_at=at,
             effective_at=src_ev.effective_at if src_ev else p.event_start,
             effective_until=src_ev.effective_until if src_ev else p.event_stop,
-            retracted=out.withdraw,
+            retracted=withdraw,
             payload=src_ev.payload
             if src_ev
             else AssetStatusPayload(available_mw=p.available_mw, reason=f"notice {e.event_id} adopted by {rid}"),
         )
+        return limit, prior
+
+    def _put_limit(self, limit: Event, prior: Event | None, rid: str, at: dt.datetime) -> None:
         self.store.add(limit)
-        self._seen(limit, "withdrawn" if out.withdraw else "adopted", record=rid)
+        self._seen(limit, "withdrawn" if limit.retracted else "adopted", record=rid)
         if self._concerns_day(limit, prior):
             self._exception(at, f"record:{rid}")
         else:
             self._note(at, limit.event_id, "not_for_this_day")
+
+    # ----------------------------------------------------------------- escalations nobody answers
+
+    def _fallback_at(self) -> dt.datetime:
+        return cal.gate_closure_utc(self.day, self.s.escalations.fallback_local)
+
+    def _second_owner(self, owner: Role) -> Role:
+        return Role(next((r for r in self.s.escalations.follow_up_roles if r != owner.value), owner.value))
+
+    def _ctx(self, o: esc.Open, at: dt.datetime, trigger: str, snap: Snapshot) -> esc.Ctx:
+        versions = Versions(copilot=__version__, bess_commit=self.s.bess_commit, rules=self.s.escalations.version)
+        return esc.Ctx(self._next_id(o.node), self.s.site_id, self.day, trigger, at, snap.sha256, versions)
+
+    def _chain(self, o: esc.Open, rec: DecisionRecord, snap: Snapshot) -> None:
+        self._append(rec, snap)
+        o.last = rec.record_id
+
+    def _track(self, o: esc.Open, at: dt.datetime) -> None:
+        """A new escalation; it replaces an open one on an older version of the same item. Raised after the fallback
+        time, it falls back at once: there is no time left to wait for an answer."""
+        self._close(o.event.fact_key, at, "replaced", o.record_id)
+        self.open[o.record_id] = o
+        if self.s.escalations.enabled and at >= self._fallback_at():
+            self._fallback(o, at, f"record:{o.record_id}", late=True)
+
+    def _close(self, fact_key: tuple, at: dt.datetime, why: str, by: str) -> None:
+        for k, o in list(self.open.items()):
+            if o.event.fact_key == fact_key:
+                del self.open[k]
+                self._note(at, k, "escalation_closed", why=why, by=by)
+
+    def _follow_up(self, at: dt.datetime) -> None:
+        trigger = f"clock:{ESCALATION_FOLLOW_UP}"
+        todo = [o for o in self.open.values() if not o.followed_up and o.fallback is None]
+        if not todo:
+            return
+        snap = self.snapshot(at)
+        for o in todo:
+            rec = esc.follow_up(self._ctx(o, at, trigger, snap), o, self._second_owner(o.owner), self._fallback_at())
+            self._chain(o, rec, snap)
+            o.followed_up = True
+
+    def _fallback_all(self, at: dt.datetime) -> None:
+        for o in [o for o in self.open.values() if o.fallback is None]:
+            self._fallback(o, at, f"clock:{ESCALATION_FALLBACK}", late=False)
+
+    def _fallback(self, o: esc.Open, at: dt.datetime, trigger: str, late: bool) -> None:
+        snap = self.snapshot(at)
+        if o.kind == "notice":
+            outcome = esc.notice_fallback(o, tuple(self.s.notices.site.eic), self.battery.p_max_mw)
+        else:
+            outcome = esc.form_fallback(o, self.s.site_id, tuple(self.s.forms.limit_roles))
+        o.fallback = outcome
+        owner = self._second_owner(o.owner) if o.followed_up else o.owner
+        gate = self._gate()
+        ctx = self._ctx(o, at, trigger, snap)
+        if outcome != "applied":
+            self._chain(o, esc.fallback(ctx, o, outcome, owner, gate, late, None), snap)
+            return
+        if o.kind == "notice":
+            limit, prior = self._notice_limit(o.event, ctx.record_id, at, withdraw=False)
+            self._chain(o, esc.fallback(ctx, o, outcome, owner, gate, late, limit.event_id), snap)
+            o.limit = limit
+            self._put_limit(limit, prior, ctx.record_id, at)
+            return
+        src = o.event
+        form = src.payload
+        assert isinstance(form, PolicyForm)
+        version = max(v.version for v in self.store.versions(src.fact_key)) + 1
+        form = form.model_copy(update={"version": version, "note": None, "submitted_at": at})
+        new = Event(
+            source=src.source,
+            dedupe_key=src.dedupe_key,
+            version=version,
+            asset_id=src.asset_id,
+            available_at=at,
+            effective_at=form.effective_from,
+            effective_until=form.effective_until,
+            payload=form,
+        )
+        self._chain(o, esc.fallback(ctx, o, outcome, owner, gate, late, new.event_id), snap)
+        self.store.add(new)
+        self._seen(new, "applied_as_submitted", record=ctx.record_id)
+        if self._concerns_day(new, src):
+            self._exception(at, f"record:{ctx.record_id}")
+
+    def _answer(self, e: Event) -> None:
+        """A human answers a notice escalation: adopt (the notice's own limit) or ignore (withdraw its limit)."""
+        p = e.payload
+        assert isinstance(p, EscalationAnswerPayload)
+        at = e.available_at
+        notices = [o for o in self.open.values() if o.kind == "notice"]
+        if p.record_id == f"{self.s.site_id}:{self.day}:notice_triage:{PENDING}":
+            o = notices[-1] if notices else None
+        else:
+            o = next((x for x in notices if p.record_id in (x.record_id, x.last)), None)
+        if o is None:
+            self._note(at, e.event_id, "nothing_pending", note="no open notice escalation to answer")
+            return
+        self._note(at, e.event_id, "resolved", escalation=o.record_id)
+        snap = self.snapshot(at)
+        ctx = self._ctx(o, at, f"event:{e.event_id}", snap)
+        n = o.event.payload
+        assert isinstance(n, OutageNoticePayload)
+        complete = None not in (n.available_mw, n.event_start, n.event_stop)
+        if p.role.value not in self.s.forms.limit_roles:
+            self._chain(o, esc.answer(ctx, o, esc.REFUSED, "ROLE_NOT_ALLOWED", p.role, e.event_id, None), snap)
+            return
+        if p.answer == "adopt" and not complete:
+            self._chain(o, esc.answer(ctx, o, esc.REFUSED, "MISSING_FIELDS", p.role, e.event_id, None), snap)
+            return
+        key = (NOTICE_LIMIT_SOURCE, o.event.dedupe_key)
+        in_force = {x.fact_key: x for x in self.store.visible(at)}.get(key)
+        del self.open[o.record_id]
+        if p.answer == "adopt":
+            if in_force is not None and o.limit is not None and in_force.event_id == o.limit.event_id:
+                effect, put = "The limit applied by the fallback stays in force.", False
+            elif n.available_mw >= self.battery.p_max_mw:  # type: ignore[operator]
+                effect, put = "The notice leaves the rated power available: no limit.", False
+            else:
+                effect, put = "The notice's own limit is put in force.", True
+            self._chain(o, esc.answer(ctx, o, esc.ADOPT, esc.ANSWERED, p.role, e.event_id, effect), snap)
+            if put:
+                self._put_limit(*self._notice_limit(o.event, ctx.record_id, at, withdraw=False), ctx.record_id, at)
+            return
+        effect = f"The limit {in_force.event_id} from this notice is withdrawn." if in_force else None
+        self._chain(o, esc.answer(ctx, o, esc.IGNORE, esc.ANSWERED, p.role, e.event_id, effect), snap)
+        if in_force is not None:
+            self._put_limit(*self._notice_limit(o.event, ctx.record_id, at, withdraw=True), ctx.record_id, at)
+
+    def _open_rows(self, snap: Snapshot) -> list[dict]:
+        """The escalations still unanswered at the gate, and forms held for a reason no human was asked about
+        (escalation_fallback/1 only; switched off, the gate record is as before)."""
+        if not self.s.escalations.enabled:
+            return []
+        rows = [
+            {
+                "record_id": o.record_id,
+                "kind": o.kind,
+                "item": o.event.event_id,
+                "fallback": o.fallback or "not_reached",
+            }
+            for o in self.open.values()
+        ]
+        tracked = {o.event.event_id for o in self.open.values()}
+        for i in self._limits(snap)[1]:
+            if i.event_id not in tracked:
+                fb = "no_value" if i.reason == "FORM_BASIS_UNSUPPORTED" else "not_authorised"
+                rows.append({"record_id": None, "kind": "form_issue", "item": i.event_id, "fallback": fb})
+        return rows
 
     def _intake(self, e: Event) -> None:
         """Form intake: read the note; a proposal waits for a human to confirm it."""
@@ -556,6 +740,19 @@ class Replay:
             )
         if out.new_form is not None:
             self.proposals[pid] = {"event": e, "form": out.new_form, "record": rid, "status": "open"}
+        # the form is held until a human confirms a proposal or answers the escalation
+        o = esc.Open(
+            record_id=rid,
+            last=rid,
+            node=Node.FORM_INTAKE,
+            kind="form",
+            event=e,
+            raised_at=at,
+            owner=Role(self.s.forms.escalation_owner),
+            fields=("form.note",),
+            proposal_id=pid if out.new_form is not None else None,
+        )
+        self._track(o, at)
 
     def _review(self, e: Event) -> None:
         """A human confirms or rejects a note proposal; a confirmation applies it as a new form version."""
@@ -618,10 +815,9 @@ class Replay:
         self.store.add(new)
         prop["status"] = "confirmed"
         self._seen(new, "confirmed_from_note", proposal=pid)
-        self._append(
-            fi.review_record(choice=fi.CONFIRMED, reason="CONFIRMED_BY_HUMAN", new_event_id=new.event_id, **common),
-            snap,
-        )
+        rec = fi.review_record(choice=fi.CONFIRMED, reason="CONFIRMED_BY_HUMAN", new_event_id=new.event_id, **common)
+        self._append(rec, snap)
+        self._close(src_e.fact_key, at, "confirmed", rec.record_id)
         if self._concerns_day(new, src_e):
             self._exception(at, f"event:{new.event_id}")
 
@@ -685,6 +881,7 @@ class Replay:
         snap = self.snapshot(at)
         trigger = f"clock:{GATE_FREEZE}"
         readiness = self._latest(Node.FORECAST_READINESS)
+        rows = self._open_rows(snap)
         d = self.current
         if d is not None and d.status == "pending":
             self._append(
@@ -698,7 +895,7 @@ class Replay:
             )
             checks = val.checks
             if val.passed:
-                rec = da.freeze(self._base(trigger, at, snap.sha256), d, checks)
+                rec = esc.name_open_at_gate(da.freeze(self._base(trigger, at, snap.sha256), d, checks), rows)
                 self._append(rec, snap, d.plan)
                 self._gate_done(rec, d.plan)
                 return
@@ -707,7 +904,7 @@ class Replay:
             reason = {"expired": "DRAFT_NOT_APPROVED", "rejected": "DRAFT_REJECTED"}[d.status]
         else:
             reason = self.no_draft_reason or "NO_DRAFT"
-        rec = da.no_bid(self._base(trigger, at, snap.sha256), reason, d, readiness, checks)
+        rec = esc.name_open_at_gate(da.no_bid(self._base(trigger, at, snap.sha256), reason, d, readiness, checks), rows)
         self._append(rec, snap, d.plan if d else None)
         self._gate_done(rec, None)
 
@@ -827,9 +1024,13 @@ class Replay:
         elif e.kind == EventKind.FORM_REVIEW:
             self._seen(e, change)
             self._review(e)
+        elif e.kind == EventKind.ESCALATION_ANSWER:
+            self._seen(e, change)
+            self._answer(e)
         elif e.kind in (EventKind.ASSET_STATUS, EventKind.POLICY_FORM):
             self._seen(e, change)
             if e.kind == EventKind.POLICY_FORM:
+                self._close(e.fact_key, at, "revised", e.event_id)
                 for prop in self.proposals.values():
                     if prop["event"].fact_key == e.fact_key and prop["status"] == "open":
                         prop["status"] = "stale"  # the operator revised the form after the proposal
@@ -873,6 +1074,10 @@ class Replay:
             self._remind(t.at)
         elif t.name == GATE_FREEZE:
             self._freeze(t.at)
+        elif t.name == ESCALATION_FOLLOW_UP:
+            self._follow_up(t.at)
+        elif t.name == ESCALATION_FALLBACK:
+            self._fallback_all(t.at)
         elif t.name in (DA_RESULT_DEADLINE, SETTLEMENT_DEADLINE):
             stage = "da_result" if t.name == DA_RESULT_DEADLINE else "settlement"
             kind = EventKind.DA_RESULT if stage == "da_result" else EventKind.SETTLEMENT

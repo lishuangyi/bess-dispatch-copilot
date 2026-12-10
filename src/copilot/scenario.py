@@ -38,6 +38,7 @@ from copilot.schemas import (
     UNITS,
     ApprovalActionPayload,
     AssetStatusPayload,
+    EscalationAnswerPayload,
     Event,
     ForecastIssuedPayload,
     FormReviewPayload,
@@ -94,6 +95,14 @@ class FormReviewSpec(_Strict):
     proposal: Annotated[int, Field(ge=1)] | Literal["pending"] = "pending"
     action: Literal["confirm", "reject"] = "confirm"
     role: Role = Role.ASSET_MANAGER
+    comment: str | None = None
+
+
+class EscalationAnswerSpec(_Strict):
+    at: str
+    record: str = "pending"  # a notice-triage record id, or "pending": the latest open notice escalation
+    answer: Literal["adopt", "ignore"]
+    role: Role = Role.OPERATOR
     comment: str | None = None
 
 
@@ -196,6 +205,7 @@ class Scenario(_Strict):
     approvals: tuple[ApprovalSpec, ...] = ()
     events: tuple[EventSpec, ...] = ()
     form_reviews: tuple[FormReviewSpec, ...] = ()
+    escalation_answers: tuple[EscalationAnswerSpec, ...] = ()
     da_result: DaResultSpec = DaResultSpec()
     settlement: SettlementSpec = SettlementSpec()
 
@@ -320,6 +330,20 @@ class Scenario(_Strict):
                     payload=FormReviewPayload(
                         proposal_id=f"{site_id}:{day}:proposal:{n}", action=r.action, role=r.role, comment=r.comment
                     ),
+                )
+            )
+        for i, a in enumerate(self.escalation_answers, start=1):
+            rid = f"{site_id}:{day}:notice_triage:{PENDING}" if a.record == PENDING else a.record
+            out.append(
+                Event(
+                    source="operator_console",
+                    dedupe_key=f"escalation-answer-{day}-{i}",
+                    version=1,
+                    asset_id=site_id,
+                    available_at=resolve_time(day, a.at),
+                    effective_at=start,
+                    effective_until=end,
+                    payload=EscalationAnswerPayload(record_id=rid, answer=a.answer, role=a.role, comment=a.comment),
                 )
             )
         return out

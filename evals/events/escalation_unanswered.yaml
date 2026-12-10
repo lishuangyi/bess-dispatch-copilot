@@ -1,0 +1,9 @@
+name: escalation_unanswered
+description: Normal day approved at 11:00. At 11:10 a notice without EIC says one of the two Altdorf transformers (T1 or T2, to be confirmed) is limited to 0.6 MW for 20:00-24:00 on D. Whether it is the site's cannot be told, so escalate; nobody answers, so at 11:40 the notice's own limit applies as the conservative value and the day is re-planned (draft 02); after the 11:45 reminder it is approved at 11:50 and frozen.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:50", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-alt-tbc, publisher: "Synthetic Grid GmbH", asset_type: transmission,
+     unit_name: "Altdorf substation", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Works at substation Altdorf: one of the two 110/20 kV transformers, T1 or T2 (to be confirmed), is limited to 0.6 MW during the works."}

@@ -17,7 +17,9 @@ from copilot.validator import day_slots, derive_limits, validate_plan
 
 D = dt.date(2026, 3, 10)
 D1 = D - dt.timedelta(days=1)
+# the node alone: what happens later to an escalation nobody answers (escalation_fallback/1) is in test_escalation.py
 S = SiteSettings.load()
+S = S.model_copy(update={"escalations": S.escalations.model_copy(update={"enabled": False})})
 SHA = "0" * 64
 # synthetic commitments (tests/synthetic.py plan_frame): FCR 0.8 of P_VL in blocks 0 and 5, +0.2 MW aFRR in block 3,
 # -0.1 MW in block 2; blocks 1 (04-08) and 4 (16-20) are free. Prices peak around 06:00 local.

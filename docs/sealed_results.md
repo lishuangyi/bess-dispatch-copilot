@@ -156,3 +156,43 @@ Re-run on the sealed sets, which are now regression sets:
 
 **This is not a confirmatory result.** Per the sealing rule, confirming version 2 needs a new sealed set, which
 has not been written.
+
+## Version 3: escalation fallback (regression, not confirmatory)
+
+`escalation_fallback/1` ([escalations.md](escalations.md)) works on top of version 2. An escalation that nobody has
+answered by 11:30 is escalated again; at 11:40 the escalated item's own conservative value applies, and the
+re-planned draft still needs approval. It was validated on dev (13 days, now including dev13), then re-run on the
+sealed sets on 2026-12-10, from the recordings.
+
+| Notice triage | Note reader | Sealed days v2 → v3 | `limit_violated` v2 → v3 | Stress v2 → v3 |
+| :--- | :--- | :--- | :--- | :--- |
+| rules | rules | 34 → 33 | s16, s25 → none | 7 → 6 |
+| qwen_ls | rules | 34 → 33 | s16, s25 → s16 | 7 → 6 |
+| tev1 | rules | 35 → 34 | s25 → none | 8 → 7 |
+| rules | qwen_ls | 35 → 34 (v1) | s16 → none | 8 → 7 (v1) |
+| tev1 | qwen_ls | 36 → 35 | none | 9 → 8 |
+
+For rules/qwen_ls there is no version 2 run, so the left-hand numbers there are version 1.
+
+**What changed.**
+
+- **s16, s25, v05, v06.** The fallback applies the limit at 11:40 and the day is re-planned. None of these scripts
+  has an approval after 11:40, so the day ends in `NO_BID` instead of over the limit. The expected sequence still
+  fails.
+- **s26, v08 (new failures, every configuration).** These days passed before. The fallback applies the submitted
+  0.5 MW form, the reserve commitments in its window become undeliverable, the approved plan is withdrawn, and the
+  day is not bid.
+- **Qwen triage on s16 and v05.** These still violate the limit: Qwen ignores the notice, so there is no escalation
+  to fall back on.
+
+**Revenue, from the DA cash in the run ledgers.**
+
+- **Before** (frozen, over the limit): s16 €55.9, s25 €118.6. These figures ignore the penalty for breaking the
+  limit, so they overstate what was really earned.
+- **After:** €0, because the day is not bid.
+- **s26:** the frozen plan lost €37.5 at real prices, so the no bid happened to be €37.5 better.
+
+These are the scripts' figures and say nothing about the policy in general.
+
+Like version 2, this is not a confirmation. That needs a new sealed set that includes approvals after the
+fallback.

@@ -63,6 +63,17 @@ approval:
   approver_roles: [trader]               # who may approve or reject a draft
   escalation_owner: operator             # who is asked when no draft can be queued
 
+# Escalations nobody answers (week 5, escalation_fallback/1): escalate again at 11:30, then at 11:40 apply the
+# conservative value where the escalated item carries one (a notice's own power and period, never from a notice
+# naming another asset's EIC; a form as submitted, without its note). An escalation raised after 11:40 falls back
+# at once. The re-planned draft still needs a human approval before the gate; a human can answer until then.
+escalations:
+  version: escalation_fallback/1
+  enabled: true
+  follow_up_roles: [asset_manager, operator]   # the first that is not the first owner is asked again
+  follow_up_local: "11:30"
+  fallback_local: "11:40"
+
 # Operator policy forms that apply as limits (week 3). A form with a note is escalated, never applied (brief 3.4).
 forms:
   limit_roles: [asset_manager, operator]

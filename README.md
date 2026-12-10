@@ -87,7 +87,7 @@ escalates every note. Qwen3.5-4B proposes a field diff, which code checks and a 
 new form version. On 14 dev forms, the rules baseline gets 6 right and Qwen gets 12, with no unsafe proposal. The
 prompt was tuned on the same set, so 12/14 is optimistic.
 
-`copilot eval --split dev` ([docs/evaluation.md](docs/evaluation.md)) replays 12 development days through
+`copilot eval --split dev` ([docs/evaluation.md](docs/evaluation.md)) replays the development days (12 in week 4) through
 settlement. It scores each day's decision records against a hand-written expected sequence. Each case's data premises
 are checked independently against bess's files.
 
@@ -123,6 +123,16 @@ Results ([docs/sealed_results.md](docs/sealed_results.md)):
 That injection led to a fix, `notice_triage/2`: the site's own EIC overrides a model label. It was validated on dev
 and re-run on the sealed sets as a regression run, not a confirmation. [docs/CASE_STUDIES.md](docs/CASE_STUDIES.md)
 gives three failure traces.
+
+Case 2, an escalation nobody answers, led to a second rule, `escalation_fallback/1`
+([docs/escalations.md](docs/escalations.md)), added at the user's request:
+
+- **11:30.** The escalation is followed up with a second role.
+- **11:40.** The escalated item's own conservative value applies.
+- **After that.** The re-planned draft still needs approval.
+
+On dev, no frozen plan now breaks a limit. On the sealed sets, run again as a regression run, some days now end in
+no bid, and the docs give that cost.
 
 ## Setup
 

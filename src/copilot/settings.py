@@ -104,6 +104,25 @@ class ApprovalRules(BaseModel):
     escalation_owner: Literal["operator", "asset_manager", "trader"] = "operator"  # a blocked draft goes to
 
 
+class EscalationRules(BaseModel):
+    """What happens to an escalation nobody answers (escalation_fallback/1).
+
+    follow_up_local  still open: escalate again, to the first of `follow_up_roles` that is not the first owner,
+                     answer needed by the fallback time
+    fallback_local   still open: apply the conservative value if the escalated item carries one and is authorised -
+                     a notice's own available_mw over its own period (never a notice naming another asset's EIC),
+                     a form as submitted without its note (submitter allowed to set limits, the site's asset); the
+                     re-planned draft still needs a human approval. Anything else stays open and is named in the
+                     gate record."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    version: str = "escalation_fallback/1"
+    enabled: bool = True
+    follow_up_roles: tuple[Literal["operator", "asset_manager", "trader"], ...] = ("asset_manager", "operator")
+    follow_up_local: str = "11:30"
+    fallback_local: str = "11:40"
+
+
 class FormRules(BaseModel):
     """Which operator policy forms apply as limits. A form with a free-text note never applies by itself."""
 
@@ -194,6 +213,7 @@ class SiteSettings(BaseModel):
     validator: ValidatorRules = ValidatorRules()
     approval: ApprovalRules = ApprovalRules()
     forms: FormRules = FormRules()
+    escalations: EscalationRules = EscalationRules()
     exception: ExceptionRules = ExceptionRules()
     notices: NoticeRules = NoticeRules()
     reconciliation: ReconRules = ReconRules()

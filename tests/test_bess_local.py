@@ -159,4 +159,4 @@ def test_every_dev_case_premise_holds_on_bess_data(env):
     from copilot.cases import check_premises, load_cases
 
     s, src, _ = env
-    assert {c.id: check_premises(c, s, src) for c in load_cases("dev")} == {f"dev{k:02d}": [] for k in range(1, 13)}
+    assert {c.id: check_premises(c, s, src) for c in load_cases("dev")} == {f"dev{k:02d}": [] for k in range(1, 14)}

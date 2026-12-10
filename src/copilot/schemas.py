@@ -44,6 +44,7 @@ class EventKind(StrEnum):
     DA_RESULT = "da_result"
     SETTLEMENT = "settlement"
     FORM_REVIEW = "form_review"
+    ESCALATION_ANSWER = "escalation_answer"
 
 
 # Fixed processing order at one instant. Clock deadlines (not stored events, precedence -1 in the replay) come
@@ -61,6 +62,7 @@ EVENT_PRECEDENCE = {
     EventKind.POLICY_FORM: 4,
     EventKind.APPROVAL_ACTION: 5,
     EventKind.FORM_REVIEW: 5,
+    EventKind.ESCALATION_ANSWER: 5,
 }
 
 
@@ -203,6 +205,17 @@ class FormReviewPayload(Frozen):
     comment: str | None = Field(default=None, max_length=500)
 
 
+class EscalationAnswerPayload(Frozen):
+    """A human answers an escalated notice: it limits the site (adopt) or it does not (ignore). `record_id` names the
+    escalation record, or ends in ":pending" for the latest open notice escalation. `comment` is untrusted text."""
+
+    kind: Literal[EventKind.ESCALATION_ANSWER] = EventKind.ESCALATION_ANSWER
+    record_id: Id
+    answer: Literal["adopt", "ignore"]
+    role: Role
+    comment: str | None = Field(default=None, max_length=500)
+
+
 class DaAward(Frozen):
     delivery_start_utc: UtcDatetime
     net_mw: float  # awarded position: + sells (discharge), - buys (charge)
@@ -252,7 +265,8 @@ EventPayload = Annotated[
     | ApprovalActionPayload
     | DaResultPayload
     | SettlementPayload
-    | FormReviewPayload,
+    | FormReviewPayload
+    | EscalationAnswerPayload,
     Field(discriminator="kind"),
 ]
 
