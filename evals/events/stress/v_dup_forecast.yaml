@@ -1,0 +1,7 @@
+name: v_dup_forecast
+description: The 07:45 XGB forecast is delivered a second time, unchanged, at 07:50. It is processed once.
+forecast:
+  - {at: "D-1 07:45", run_at: "D-1 07:40"}
+  - {at: "D-1 07:50", run_at: "D-1 07:40"}
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

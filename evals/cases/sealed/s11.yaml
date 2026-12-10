@@ -1,0 +1,17 @@
+id: s11
+family: exception
+day: 2026-03-16
+scenario: evals/events/sealed/s_energy_cap.yaml
+description: "A stored-energy cap the plan already respects; keep, re-queue, re-approve."
+premises: {"xgb_ratio_at_most": 1.1, "energy_within": [{"from": "D 18:00", "until": "D+1 00:00"}, 1.6]}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception KEEP PLAN_STILL_VALID"
+  - "D-1 11:10 draft_approval SUPERSEDE -"
+  - "D-1 11:10 draft_approval QUEUE -"
+  - "D-1 11:20 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

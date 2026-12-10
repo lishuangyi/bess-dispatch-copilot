@@ -1,0 +1,13 @@
+id: s27
+family: approval
+day: 2026-02-25
+scenario: evals/events/sealed/s_rejected.yaml
+description: "The trader rejects the draft; no bid; reconcile reserves only."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 10:50 draft_approval REJECT -"
+  - "D-1 12:00 draft_approval NO_BID DRAFT_REJECTED"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

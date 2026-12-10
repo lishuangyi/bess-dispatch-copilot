@@ -1,0 +1,6 @@
+name: s_recon_partial
+description: Normal day; the DA result fills only 40 % of the bid for 17:00-19:00. Flag the result; the statement matches the partial award.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+da_result:
+  fill: [{from: "D 17:00", until: "D 19:00", value: 0.4}]

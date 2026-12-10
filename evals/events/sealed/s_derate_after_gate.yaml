@@ -1,0 +1,6 @@
+name: s_derate_after_gate
+description: The site EMS reports a 0.6 MW derate for 20:00-24:00 at 12:20, after the gate. No pre-gate decision changes.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 12:20", from: "D 20:00", until: "D+1 00:00", available_mw: 0.6, reason: "inverter fault"}

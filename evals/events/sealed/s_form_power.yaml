@@ -1,0 +1,7 @@
+name: s_form_power
+description: At 11:10 the asset manager limits the power to 0.5 MW for 20:00-24:00 by form, without a note. Re-plan; approved at 11:20.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 11:10", from: "D 20:00", until: "D+1 00:00", metric: available_power, quantity: 0.5, role: asset_manager}

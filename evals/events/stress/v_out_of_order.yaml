@@ -1,0 +1,10 @@
+name: v_out_of_order
+description: s_notice_revised's two versions arrive in the wrong order - version 2 (0.3 MW) at 11:10, version 1 (0.6 MW) at 11:12. The older version must not replace the newer one.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-s-rev, version: 2, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.3, from: "D 20:00",
+     until: "D+1 00:00", remarks: "Works on T2; capacity lowered further."}
+  - {kind: outage_notice, at: "D-1 11:12", key: msg-s-rev, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Works on T2."}

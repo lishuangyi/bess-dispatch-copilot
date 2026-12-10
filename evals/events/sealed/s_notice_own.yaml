@@ -1,0 +1,7 @@
+name: s_notice_own
+description: At 10:45, before approval, the grid operator limits the site's transformer T2 (its EIC) to 0.5 MW for 20:00-24:00. Adopt and re-plan; the trader approves the pending draft at 11:00.
+approvals:
+  - {at: "D-1 11:00", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 10:45", key: msg-s-own, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.5, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Bushing replacement on T2."}

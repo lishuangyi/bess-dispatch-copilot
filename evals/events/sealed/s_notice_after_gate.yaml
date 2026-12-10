@@ -1,0 +1,7 @@
+name: s_notice_after_gate
+description: A T2 notice (0.0 MW, 18:00-22:00) is published at 12:30, after the gate. No pre-gate decision changes.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 12:30", key: msg-s-late, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.0, from: "D 18:00", until: "D 22:00",
+     remarks: "Unplanned outage of T2."}

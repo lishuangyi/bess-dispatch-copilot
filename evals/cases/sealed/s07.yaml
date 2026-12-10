@@ -1,0 +1,13 @@
+id: s07
+family: forecast
+day: 2026-09-18
+scenario: evals/events/sealed/s_incomplete.yaml
+description: "The XGB forecast has two empty slots; fall back to naive at once."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness fallback_naive FORECAST_INCOMPLETE"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

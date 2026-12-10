@@ -1,0 +1,13 @@
+id: s35
+family: reconciliation
+day: 2026-05-19
+scenario: evals/events/sealed/s_recon_shortfall.yaml
+description: "A delivery shortfall and an FCR pay error in the statement; flag both."
+premises: {"xgb_ratio_at_most": 1.1, "plan_exceeds": [[{"from": "D 07:00", "until": "D 10:00"}, 0.0]]}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation FLAG DELIVERY_SHORTFALL,FCR_PAY_MISMATCH"

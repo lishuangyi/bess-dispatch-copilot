@@ -1,0 +1,15 @@
+id: s26
+family: form
+day: 2026-08-26
+scenario: evals/events/sealed/s_form_note_unexpressible.yaml
+description: "A note the form cannot express; escalate; the form stays held; frozen unchanged."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 form_intake ESCALATE"
+  - "D-1 11:10 pre_gate_exception HOLD FORM_HAS_NOTE"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

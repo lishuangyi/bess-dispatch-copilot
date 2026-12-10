@@ -1,0 +1,7 @@
+name: s_derate_05
+description: At 11:10 the site EMS derates the battery to 0.5 MW for 20:00-24:00 on D (converter fan fault). The approved draft is re-planned; the new draft is approved at 11:20.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 11:10", from: "D 20:00", until: "D+1 00:00", available_mw: 0.5, reason: "converter fan fault"}

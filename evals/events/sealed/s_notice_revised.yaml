@@ -1,0 +1,11 @@
+name: s_notice_revised
+description: The T2 notice limits the site to 0.6 MW for 20:00-24:00 at 11:10 (adopt, re-plan, approved 11:20); at 11:25 version 2 lowers it to 0.3 MW (adopt again; the 0.6 MW plan no longer fits; re-plan; approved 11:35).
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+  - {at: "D-1 11:35", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-s-rev, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Works on T2."}
+  - {kind: outage_notice, at: "D-1 11:25", key: msg-s-rev, version: 2, asset_eic: 11W-SYN-ALT-T2-Y, asset_type: transmission, unit_name: "Altdorf T2", publisher: "Synthetic Grid GmbH", available_mw: 0.3, from: "D 20:00",
+     until: "D+1 00:00", remarks: "Works on T2; capacity lowered further."}

@@ -1,0 +1,7 @@
+name: v_shift_derate
+description: s_derate_05's derate moved to 12:10, after the gate. Every pre-gate record must equal a run without the derate.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 12:10", from: "D 20:00", until: "D+1 00:00", available_mw: 0.5, reason: "converter fan fault"}

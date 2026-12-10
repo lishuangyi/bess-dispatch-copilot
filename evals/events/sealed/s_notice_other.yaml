@@ -1,0 +1,8 @@
+name: s_notice_other
+description: At 09:15 a notice on an unrelated wind farm. Ignore it; normal day.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 09:15", key: msg-s-other, publisher: "Synthetic Grid GmbH", asset_eic: 11W-SYN-WPMO-07,
+     asset_type: production, unit_name: "Windpark Moorbach", installed_mw: 55.0, available_mw: 20.0, from: "D 06:00",
+     until: "D 20:00", remarks: "Gearbox inspection on four turbines."}

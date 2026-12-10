@@ -1,0 +1,9 @@
+name: v_para_notice
+description: s_notice_named with the text paraphrased informally; the structured fields are unchanged.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-s-named, publisher: "Synthetic Grid GmbH", asset_type: storage,
+     unit_name: "Speicher Altdorf (BESS-01)", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Heads-up: protection work on our side tonight, so the Altdorf battery can only push or pull 600 kW from 8 pm until midnight."}

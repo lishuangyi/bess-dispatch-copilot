@@ -1,0 +1,13 @@
+id: s04
+family: forecast
+day: 2026-10-25
+scenario: evals/events/normal.yaml
+description: "The autumn daylight-saving day (100 quarter-hours); quiet."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

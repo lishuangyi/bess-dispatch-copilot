@@ -1,0 +1,14 @@
+id: s22
+family: form
+day: 2026-03-23
+scenario: evals/events/sealed/s_form_wrong_role.yaml
+description: "A trader submits a limit form; hold and escalate; the approved draft is frozen."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception HOLD FORM_ROLE_NOT_ALLOWED"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

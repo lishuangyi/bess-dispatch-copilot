@@ -67,6 +67,7 @@ def _triage_eval(args) -> None:
 
     settings = SiteSettings.load()
     ns = NoticeSet.load(Path(args.set))
+    _require_seal(ns.split)
     clf = _classifier(settings, args)
     rated = load_battery(settings.battery_file).p_max_mw
     rows = [triage_one(n, clf, rated, settings.notices.site.eic) for n in ns.notices]
@@ -108,6 +109,7 @@ def _note_eval(args) -> None:
 
     settings = SiteSettings.load()
     ns = NoteSet.load(Path(args.set))
+    _require_seal(ns.split)
     reader = _note_reader(settings, args)
     b = load_battery(settings.battery_file)
     rows = [read_one(f, reader, b.p_max_mw, b.e_max_mwh) for f in ns.forms]
@@ -134,6 +136,37 @@ def _note_eval(args) -> None:
         print(f"  latency p50 {summary['latency_p50_s']:.2f} s")
 
 
+def _require_seal(split: str) -> None:
+    if split not in ("sealed", "stress"):
+        return
+    from copilot.seal import check_manifest
+
+    problems = check_manifest()
+    if problems:
+        raise SystemExit("the sealed sets do not match evals/SEALED.sha256:\n  " + "\n  ".join(problems))
+
+
+def _seal(args) -> None:
+    from copilot.seal import MANIFEST, check_manifest, manifest_sha256, write_manifest
+
+    if args.write:
+        if Path(MANIFEST).exists() and not args.force:
+            raise SystemExit(f"{MANIFEST} exists; a sealed set is never re-sealed in place (use a new version)")
+        print(f"sealed: {write_manifest()}  {MANIFEST}")
+        return
+    problems = check_manifest()
+    print("\n".join(problems) if problems else f"seal ok: {manifest_sha256()}  {MANIFEST}")
+    if problems:
+        raise SystemExit(1)
+
+
+def _cases_sha(split: str) -> str:
+    from copilot.hashing import sha256_obj
+
+    files = sorted(Path("evals/cases", split).glob("*.yaml"))
+    return sha256_obj({f.name: f.read_text(encoding="utf-8") for f in files})
+
+
 def _eval(args) -> None:
     import json
 
@@ -141,32 +174,29 @@ def _eval(args) -> None:
     from copilot.cases import check_premises, load_cases, scenario_of, score
     from copilot.replay import replay_day, verify_run
 
+    _require_seal(args.split)
     settings = SiteSettings.load()
     src, sha = load_sources(settings), settings_sha256(settings)
     clf, notes = _classifier(settings, args), _note_reader(settings, args)
     triage = args.triage or settings.notices.method
     note_m = args.notes or settings.forms.note_method
     method = f"triage={triage},notes={note_m}"
-    tag = f"{args.split}_{triage}_{note_m}"
+    tag = f"{args.split}_{triage}_{note_m}" + (f"_{args.tag}" if args.tag else "")
     runs = Path("runs") / "eval" / tag
     rows = []
-    for case in load_cases(args.split):
-        bad = check_premises(case, settings, src)
-        if bad:
-            sc = score(case, method, [], {}, settings)
-            sc.invalid = bad
-            rows.append(sc)
-            continue
-        scen = scenario_of(case)
-        out = runs / case.id
-        if out.exists():
-            import shutil
+    import shutil
+    import time
 
+    from copilot.cases import invariance, replace_day_prices
+    from copilot.scenario import Scenario
+
+    def run(case, scen, case_src, out):
+        if out is not None and out.exists():
             shutil.rmtree(out)
-        res = replay_day(
+        return replay_day(
             case.day,
             settings,
-            src,
+            case_src,
             scen.build_events(case.day, settings.release, settings.site_id),
             sha,
             out_dir=out,
@@ -174,11 +204,27 @@ def _eval(args) -> None:
             world_specs=(scen.da_result, scen.settlement),
             note_reader=notes,
         )
+
+    t_start = time.perf_counter()
+    for case in load_cases(args.split):
+        bad = check_premises(case, settings, src)
+        if bad:
+            sc = score(case, method, [], {}, settings)
+            sc.invalid = bad
+            rows.append(sc)
+            continue
+        case_src = replace_day_prices(src, case.day, case.replace_day_prices) if case.replace_day_prices else src
+        out = runs / case.id
+        res = run(case, scenario_of(case), case_src, out)
         try:
             verified = len(verify_run(out)) == len(res.records)
         except Exception:  # noqa: BLE001 (any verification failure fails the case)
             verified = False
-        rows.append(score(case, method, res.records, res.plans, settings, verified))
+        sc = score(case, method, res.records, res.plans, settings, verified)
+        if case.invariant_against:
+            control = run(case, Scenario.load(Path(case.invariant_against)), src, None)
+            sc.not_invariant = invariance(case.day, res.records, control.records)
+        rows.append(sc)
     valid = [r for r in rows if not r.invalid]
     k = sum(r.passed for r in valid)
     from copilot.notice_eval import wilson
@@ -191,12 +237,22 @@ def _eval(args) -> None:
     for r in rows:
         status = "INVALID" if r.invalid else ("pass" if r.passed else "FAIL")
         print(f"  {r.case_id} {r.family:14s} {r.day} {status:7s} gate {r.gate or '-'}")
-        for what in ("invalid", "missing", "extra", "forbidden"):
+        for what in ("invalid", "missing", "extra", "forbidden", "not_invariant"):
             for x in getattr(r, what):
                 print(f"      {what:9s} {x}")
     out = Path("results") / "eval" / f"{tag}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    summary = {"split": args.split, "method": method, "valid": len(valid), "passed": k, "wilson95": [lo, hi]}
+    summary = {
+        "split": args.split,
+        "method": method,
+        "valid": len(valid),
+        "passed": k,
+        "wilson95": [lo, hi],
+        "wall_s": round(time.perf_counter() - t_start, 1),
+        "model_mode": args.model_mode,
+        "models": {"triage": getattr(clf, "model_id", None), "notes": getattr(notes, "model_id", None)},
+        "case_files_sha256": _cases_sha(args.split),
+    }
     rows_out = [r.__dict__ | {"passed": r.passed} for r in rows]
     out.write_text(json.dumps({"summary": summary, "cases": rows_out}, indent=1, default=str) + "\n", encoding="utf-8")
     print(f"-> {out}")
@@ -301,8 +357,13 @@ def main(argv: list[str] | None = None) -> None:
     np_.add_argument("--out", default=None, help="JSON output (default results/notes/<set>_<method>.json)")
     _model_args(np_)
     np_.set_defaults(func=_note_eval)
+    se = sub.add_parser("seal", help="check (or, once, write) the manifest of the sealed sets")
+    se.add_argument("--write", action="store_true")
+    se.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
+    se.set_defaults(func=_seal)
     ev = sub.add_parser("eval", help="replay and score the cases of a split (evals/cases/<split>)")
-    ev.add_argument("--split", default="dev", choices=["dev"])
+    ev.add_argument("--split", default="dev", choices=["dev", "sealed", "stress"])
+    ev.add_argument("--tag", default=None, help="suffix of the result file, e.g. rep2 for a repeat run")
     _model_args(ev)
     ev.set_defaults(func=_eval)
     qp = sub.add_parser("queue", help="the drafts of a replayed day and what happened to them")

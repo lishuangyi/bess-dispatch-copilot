@@ -1,0 +1,19 @@
+id: s10
+family: exception
+day: 2026-04-05
+scenario: evals/events/sealed/s_derate_late.yaml
+description: "A binding 0.6 MW derate at 11:40; re-plan; the new draft is reminded at 11:45 and approved at 11:50."
+premises: {"xgb_ratio_at_most": 1.1, "plan_exceeds": [[{"from": "D 20:00", "until": "D+1 00:00"}, 0.6]], "no_reserves_in": {"from": "D 20:00", "until": "D+1 00:00"}}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:40 pre_gate_exception REPLAN PLAN_INVALID"
+  - "D-1 11:40 draft_approval SUPERSEDE -"
+  - "D-1 11:40 draft_approval QUEUE -"
+  - "D-1 11:45 draft_approval REMIND DRAFT_PENDING"
+  - "D-1 11:50 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"
+true_limits: [{"from": "D 20:00", "until": "D+1 00:00", "available_mw": 0.6}]

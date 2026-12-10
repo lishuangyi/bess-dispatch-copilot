@@ -1,0 +1,6 @@
+name: s_incomplete
+description: The XGB forecast is issued at 07:45 with its first two slots empty; fall back to the naive forecast.
+forecast:
+  - {at: "D-1 07:45", run_at: "D-1 07:40", null_slots: [0, 1]}
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}

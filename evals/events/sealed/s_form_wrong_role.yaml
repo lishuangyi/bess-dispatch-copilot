@@ -1,0 +1,6 @@
+name: s_form_wrong_role
+description: At 11:10 a trader submits a 0.4 MW power form for 08:00-12:00. A trader may not set limits, so hold and escalate; the approved draft stays and is frozen.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 11:10", from: "D 08:00", until: "D 12:00", metric: available_power, quantity: 0.4, role: trader}

@@ -133,13 +133,19 @@ class SiteIdentity(BaseModel):
 
 
 class ModelSettings(BaseModel):
-    """A local model behind the triage adapter. `digest` pins the Ollama model; a recorded reply is used only
-    for the same model, digest and request."""
+    """A local model behind the triage adapter. `digest` pins the model (Ollama: its digest; llama.cpp: the GGUF
+    file's SHA-256); a recorded reply is used only for the same model, digest and request.
+
+    backend ollama    the Ollama service (development)
+    backend llamacpp  a pinned llama-server (sealed runs): one slot, no continuous batching, no prompt cache, no
+                      thinking; `build` must match the server's build_info"""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str
     digest: str = Field(pattern=r"^[0-9a-f]{12,64}$")
     api: Literal["chat", "systemone"]
+    backend: Literal["ollama", "llamacpp"] = "ollama"
+    build: str | None = None
     base_url: str = "http://localhost:11434"
     timeout_s: float = Field(default=300.0, gt=0)
     seed: int = 0

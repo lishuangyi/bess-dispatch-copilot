@@ -1,0 +1,7 @@
+name: s_derate_late
+description: At 11:40, twenty minutes before the gate, the site EMS derates the battery to 0.6 MW for 20:00-24:00. The approved draft is re-planned; the new draft is still pending at the 11:45 reminder and approved at 11:50.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:50", draft: pending, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 11:40", from: "D 20:00", until: "D+1 00:00", available_mw: 0.6, reason: "transformer temperature"}

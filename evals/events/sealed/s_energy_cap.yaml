@@ -1,0 +1,7 @@
+name: s_energy_cap
+description: At 11:10 the site EMS caps the stored energy at 1.6 MWh for 18:00-24:00; the approved plan already respects it, so it is kept and re-queued; approved again at 11:20.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: asset_status, at: "D-1 11:10", from: "D 18:00", until: "D+1 00:00", e_max_mwh: 1.6, reason: "cell temperature"}

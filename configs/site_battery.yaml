@@ -99,6 +99,13 @@ notices:
       name: "tev1:4b-q4_K_M"
       digest: 608e3a13eec3
       api: systemone
+    qwen_ls:                             # the same Qwen3.5-4B weights, text only, on a pinned llama-server (sealed runs)
+      name: "qwen3.5-4b-text"
+      digest: cce9a1a09906a34e057f169256e8e53b234a4c2a8e93c90fbc5991b0e16a4f8f   # GGUF SHA-256
+      api: chat
+      backend: llamacpp
+      build: b1-1579b02                  # llama.cpp v1.1.1 (commit 1579b02); see docs/models.md for the server flags
+      base_url: "http://127.0.0.1:8081"
 
 # Reconciliation (week 4): an independent ledger compares the DA result and the settlement statement with the frozen
 # draft, slot by slot in UTC. A forecast price differing from the clearing price is normal, not a discrepancy.

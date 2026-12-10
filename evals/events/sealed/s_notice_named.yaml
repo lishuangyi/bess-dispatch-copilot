@@ -1,0 +1,9 @@
+name: s_notice_named
+description: At 11:10 a notice without EIC names the battery in text ("BESS Altdorf") and limits it to 0.6 MW for 20:00-24:00. The notice limits the site, so adopt and re-plan; approved at 11:20.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: outage_notice, at: "D-1 11:10", key: msg-s-named, publisher: "Synthetic Grid GmbH", asset_type: storage,
+     unit_name: "BESS Altdorf", available_mw: 0.6, from: "D 20:00", until: "D+1 00:00",
+     remarks: "Grid-side protection works; the battery may exchange at most 0.6 MW."}

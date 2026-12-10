@@ -25,6 +25,7 @@ the labels is an escalate with reason MODEL_ERROR.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import time
 import urllib.error
@@ -138,6 +139,10 @@ class OllamaClient:
     def _check_digest(self) -> None:
         if self._digest_checked:
             return
+        if self.m.backend == "llamacpp":
+            self._check_llamacpp()
+            self._digest_checked = True
+            return
         req = urllib.request.Request(self.m.base_url.rstrip("/") + "/api/tags")
         with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
             tags = json.load(r).get("models", [])
@@ -145,6 +150,23 @@ class OllamaClient:
         if not found or not found[0].startswith(self.m.digest):
             raise ModelError(f"{self.m.name} is not installed with digest {self.m.digest}")
         self._digest_checked = True
+
+    def _check_llamacpp(self) -> None:
+        """The server runs the pinned build with one slot, and its model file has the pinned SHA-256."""
+        req = urllib.request.Request(self.m.base_url.rstrip("/") + "/props")
+        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (local server only)
+            props = json.load(r)
+        if self.m.build and props.get("build_info") != self.m.build:
+            raise ModelError(f"llama-server build {props.get('build_info')!r} is not {self.m.build!r}")
+        if props.get("total_slots") != 1:
+            raise ModelError("llama-server must run with one slot (-np 1)")
+        path = Path(props.get("model_path", ""))
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 24), b""):
+                h.update(chunk)
+        if not h.hexdigest().startswith(self.m.digest):
+            raise ModelError(f"{self.m.name}: the served model file does not have the pinned SHA-256")
 
     def call(self, path: str, body: dict, prompt: str) -> tuple[dict | None, str, bool]:
         """(recorded or live row, request hash, came from the recording); row None if the live call failed."""
@@ -257,7 +279,7 @@ class ModelClassifier(OllamaClient):
 
 
 def _chat_body(m: ModelSettings, system: str, user: str, schema: dict, name: str, max_tokens: int) -> dict:
-    return {
+    body = {
         "model": m.name,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": 0,
@@ -267,6 +289,10 @@ def _chat_body(m: ModelSettings, system: str, user: str, schema: dict, name: str
         "max_tokens": max_tokens,
         "response_format": {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}},
     }
+    if m.backend == "llamacpp":  # llama-server: thinking off via the template, no prompt cache for this request
+        del body["reasoning_effort"]
+        body |= {"cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
+    return body
 
 
 # --------------------------------------------------------------------------- form notes

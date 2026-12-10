@@ -1,0 +1,4 @@
+name: s_rejected
+description: The trader rejects draft 01 at 10:50; no bid.
+approvals:
+  - {at: "D-1 10:50", draft: 1, action: reject, role: trader, comment: "prices look off"}

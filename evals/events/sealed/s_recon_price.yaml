@@ -1,0 +1,6 @@
+name: s_recon_price
+description: Normal day; the DA result reports prices 4 EUR/MWh above the clearing price for 12:00-14:00. Flag the result; the statement is consistent.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+da_result:
+  price_error: [{from: "D 12:00", until: "D 14:00", value: 4.0}]

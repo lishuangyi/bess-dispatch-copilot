@@ -1,0 +1,15 @@
+id: s12
+family: exception
+day: 2026-02-12
+scenario: evals/events/sealed/s_derate_commitment.yaml
+description: "A 0.3 MW derate below committed reserve power; hold, withdraw, no bid."
+premises: {"xgb_ratio_at_most": 1.1, "reserve_power_above": [{"from": "D 16:00", "until": "D 20:00"}, 0.3]}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 11:10 pre_gate_exception HOLD COMMITMENT_UNDELIVERABLE,PLAN_INVALID"
+  - "D-1 11:10 draft_approval WITHDRAW PLAN_INVALID"
+  - "D-1 12:00 draft_approval NO_BID DRAFT_WITHDRAWN"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

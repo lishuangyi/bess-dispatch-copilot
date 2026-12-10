@@ -1,0 +1,7 @@
+name: s_recon_shortfall
+description: Normal day; the statement reports 0.02 MWh less delivered in every traded slot of 07:00-10:00 and FCR pay 1.50 EUR too high. The DA result is consistent; flag the statement.
+approvals:
+  - {at: "D-1 11:00", draft: 1, action: approve, role: trader}
+settlement:
+  shortfall: [{from: "D 07:00", until: "D 10:00", value: 0.02}]
+  fcr_eur_delta: 1.5

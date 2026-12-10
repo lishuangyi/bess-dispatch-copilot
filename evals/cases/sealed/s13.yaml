@@ -1,0 +1,14 @@
+id: s13
+family: exception
+day: 2026-07-02
+scenario: evals/events/sealed/s_derate_early.yaml
+description: "A derate before the first draft; the first draft respects it; nothing else."
+premises: {"xgb_ratio_at_most": 1.1, "plan_exceeds": [[{"from": "D 20:00", "until": "D+1 00:00"}, 0.6]], "no_reserves_in": {"from": "D 20:00", "until": "D+1 00:00"}}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"
+true_limits: [{"from": "D 20:00", "until": "D+1 00:00", "available_mw": 0.6}]

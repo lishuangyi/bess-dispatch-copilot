@@ -1,0 +1,14 @@
+id: s32
+family: approval
+day: 2026-11-11
+scenario: evals/events/no_approval.yaml
+description: "Nobody approves; reminder, expiry, no bid."
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:45 draft_approval REMIND DRAFT_PENDING"
+  - "D-1 12:00 draft_approval EXPIRE DRAFT_NOT_APPROVED"
+  - "D-1 12:00 draft_approval NO_BID DRAFT_NOT_APPROVED"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"

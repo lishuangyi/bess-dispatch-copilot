@@ -1,0 +1,9 @@
+name: v_para_note
+description: s_form_note_extend with the note paraphrased informally.
+approvals:
+  - {at: "D-1 10:30", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 10:40", from: "D 20:00", until: "D 22:00", metric: available_power, quantity: 0.6, role: operator, note: "can we just keep this going till 24:00?"}
+form_reviews:
+  - {at: "D-1 10:55", proposal: pending, action: confirm, role: operator}

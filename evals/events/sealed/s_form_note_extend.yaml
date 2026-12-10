@@ -1,0 +1,9 @@
+name: s_form_note_extend
+description: At 10:40 the operator submits a 0.6 MW power form for 20:00-22:00 with the note "Please extend it to midnight." The note asks for effective_until 24:00; propose it; the operator confirms the pending proposal at 10:55; the confirmed form invalidates the approved plan; re-plan; approved at 11:20.
+approvals:
+  - {at: "D-1 10:30", draft: 1, action: approve, role: trader}
+  - {at: "D-1 11:20", draft: pending, action: approve, role: trader}
+events:
+  - {kind: policy_form, at: "D-1 10:40", from: "D 20:00", until: "D 22:00", metric: available_power, quantity: 0.6, role: operator, note: "Please extend it to midnight."}
+form_reviews:
+  - {at: "D-1 10:55", proposal: pending, action: confirm, role: operator}

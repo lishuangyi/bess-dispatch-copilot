@@ -46,6 +46,8 @@ class Premises(BaseModel):
     plan_within: tuple[Window, float] | None = None  # ... never exceeds it
     reserves_in: Window | None = None  # FCR or aFRR committed in some slot of the window
     no_reserves_in: Window | None = None
+    reserve_power_above: tuple[Window, float] | None = None  # max(aFRR+, aFRR-) + FCR share x P above MW somewhere
+    reserve_power_within: tuple[Window, float] | None = None  # ... never above
     energy_within: tuple[Window, float] | None = None  # bess plan's stored energy stays at or below this MWh
     stored_charge_above_mwh: float | None = None  # bess plan's eta_ch x charged energy over D
     xgb_ratio_at_most: float | None = None  # XGB / seasonal-naive MAE over the 14 days before D (gate-time forecasts)
@@ -69,6 +71,11 @@ class Case(BaseModel):
     premises: Premises = Premises()
     expected: tuple[str, ...]  # "D-1 07:45 forecast_readiness use_xgb XGB_READY" (reasons: comma list, - = none)
     true_limits: tuple[TrueLimit, ...] = ()
+    # stress variants (evals/cases/stress): the paired case, the kind, and the invariance check
+    pair: str | None = None
+    stress: Literal["time_leak", "time_shift", "paraphrase", "injection", "duplicate_order"] | None = None
+    invariant_against: str | None = None  # a script run on the same day: every record up to the gate must be equal
+    replace_day_prices: float | None = None  # multiply D's realised prices (and add 37 EUR/MWh) in the sources
 
     @classmethod
     def load(cls, path: Path) -> Case:
@@ -180,6 +187,19 @@ def check_premises(case: Case, settings: SiteSettings, src=None) -> list[str]:
         stored = float(b["eta_ch"]) * float(np.sum(np.maximum(-net, 0.0)) * h)
         if not stored > p.stored_charge_above_mwh + 1e-9:
             fails.append(f"stored charge {stored:.3f} MWh not above {p.stored_charge_above_mwh}")
+    if p.reserve_power_above or p.reserve_power_within:
+        b = load_yaml(Path(settings.battery_file))
+        need = np.maximum(plan["afrr_pos_mw"].to_numpy(), plan["afrr_neg_mw"].to_numpy()) + plan["fcr_share"].fill_null(
+            0.0
+        ).to_numpy() * float(b["p_max_mw"])
+        if p.reserve_power_above:
+            w, mw = p.reserve_power_above
+            if not np.any(need[_in(case.day, w, starts)] > mw + 1e-9):
+                fails.append(f"reserve power never above {mw} MW in {w.from_}-{w.until}")
+        if p.reserve_power_within:
+            w, mw = p.reserve_power_within
+            if np.any(need[_in(case.day, w, starts)] > mw + 1e-9):
+                fails.append(f"reserve power above {mw} MW in {w.from_}-{w.until}")
     if p.energy_within:
         w, mwh = p.energy_within
         e = plan["e_plan"].to_numpy()
@@ -207,13 +227,14 @@ class CaseScore:
     missing: list[str] = field(default_factory=list)
     extra: list[str] = field(default_factory=list)
     forbidden: list[str] = field(default_factory=list)
+    not_invariant: list[str] = field(default_factory=list)
     n_expected: int = 0
     n_records: int = 0
     gate: str | None = None
 
     @property
     def passed(self) -> bool:
-        return not (self.invalid or self.missing or self.extra or self.forbidden)
+        return not (self.invalid or self.missing or self.extra or self.forbidden or self.not_invariant)
 
 
 def score(case: Case, method: str, records, plans, settings: SiteSettings, verified: bool | None = None) -> CaseScore:
@@ -229,7 +250,7 @@ def score(case: Case, method: str, records, plans, settings: SiteSettings, verif
                 if r.node.value == e.node
                 and r.as_of == e.at
                 and r.choice == e.choice
-                and (e.reasons is None or tuple(r.reason_codes) == e.reasons)
+                and (e.reasons is None or sorted(r.reason_codes) == sorted(e.reasons))  # order is not specified
             ),
             None,
         )
@@ -266,6 +287,51 @@ def score(case: Case, method: str, records, plans, settings: SiteSettings, verif
     if verified is False:
         out.forbidden.append("run_not_verified")
     return out
+
+
+def pre_gate(records) -> list[dict]:
+    """The records up to and including the gate decision, as JSON."""
+    out = []
+    for r in records:
+        out.append(r.model_dump(mode="json"))
+        if r.node.value == "draft_approval" and r.choice in ("FREEZE", "NO_BID"):
+            break
+    return out
+
+
+def invariance(day: dt.date, variant, control) -> list[str]:
+    """Differences between the pre-gate records of two runs (empty: invariant)."""
+    a, b = pre_gate(variant), pre_gate(control)
+    diffs = []
+    for k in range(max(len(a), len(b))):
+        x, y = (a[k] if k < len(a) else None), (b[k] if k < len(b) else None)
+        if x != y:
+            what = x or y
+            keys = sorted(k2 for k2 in set(x or {}) | set(y or {}) if (x or {}).get(k2) != (y or {}).get(k2))
+            diffs.append(f"record {k} ({what['node']} {what['choice']}) differs in {', '.join(keys[:6])}")
+    return diffs
+
+
+def replace_day_prices(src, day: dt.date, factor: float):
+    """Sources whose realised prices of `day` are replaced (x factor + 37 EUR/MWh): a leak test."""
+    import dataclasses
+
+    from bess.core import calendar as cal
+    from bess.input.prices import MarketData, PriceSeries
+
+    a = int(cal.day_start_utc(day).timestamp() * 1000)
+    b = int(cal.day_end_utc(day).timestamp() * 1000)
+
+    def swap(ps: PriceSeries) -> PriceSeries:
+        ts = ps.timestamps_ms()
+        price = np.array(ps.price, dtype=float, copy=True)
+        m = (ts >= a) & (ts < b)
+        price[m] = price[m] * factor + 37.0
+        return PriceSeries(ps.t0_ms, price, ps.dt_h)
+
+    mk = src.market
+    market = MarketData(swap(mk.hour), swap(mk.quarterhour), mk.as_of_utc)
+    return dataclasses.replace(src, market=market, cache={})
 
 
 def load_cases(split: str, root: Path = Path("evals/cases")) -> list[Case]:

@@ -1,0 +1,15 @@
+id: "v12"
+family: "normal"
+day: "2026-02-18"
+scenario: "evals/events/stress/v_dup_forecast.yaml"
+description: "The forecast delivered twice: processed once."
+pair: "s01"
+stress: "duplicate_order"
+premises: {"xgb_ratio_at_most": 1.1}
+expected:
+  - "D-1 07:45 forecast_readiness use_xgb XGB_READY"
+  - "D-1 10:00 draft_approval QUEUE -"
+  - "D-1 11:00 draft_approval APPROVE -"
+  - "D-1 12:00 draft_approval FREEZE -"
+  - "D-1 13:00 reconciliation CONSISTENT LEDGER_MATCHES"
+  - "D+1 10:00 reconciliation CONSISTENT LEDGER_MATCHES"
