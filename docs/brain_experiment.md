@@ -128,8 +128,16 @@ v3 (a 10 EUR/day noise band, a three-step procedure, a carry-over line) another 
   but the best plan of the last 28 or 7 settled days −10.30 / −11.82, and a walk-forward gradient-boosting selector
   on gate-time features (reserve prices, forecast spread, weather, calendar) −9.9 to −12.3 EUR/day. Not predictable
   at the gate.
-- **aFRR energy-bid rule of `fcr_share`** (2026 H1): `sv75_0.15` 413.3 against the default `sv75_0.3` 410.2; hindsight
-  daily choice among six rules +15.5, weekly +8.7 (upper bounds, state not carried). Not yet screened for
-  predictability.
+- **aFRR energy-bid rule of `fcr_share`**, chosen daily after the DA results of D (six rules: `sv75_0.3` default,
+  `sv50_0.3`, `sv100_0.3`, `sv75_0.15`, `sv75_0.5`, `m50`; `scripts/tier_screen.py`, continuous replays with the
+  rule switched per day, 2026 H1). The best static rule on 2025, `sv75_0.15`, earns +3.09 [−1.67, +9.93] EUR/day over
+  the default (2025: +2.47). Against it, the hindsight daily choice +10.62 (+9.19 without its best week), weekly
+  +5.25; but at the gate the best rule of the last 28 / 7 settled days −0.64 / −2.52 and gradient boosting on the
+  gate features (DA prices of D, accepted aFRR capacity, recent activations, reserve prices, recent rule results,
+  calendar, wind) −5.07 [−13.42, +0.95]. Not predictable beyond the static rule, so no model run.
+
+Across the three decisions the pattern is the same: real hindsight headroom (12–27 EUR/day), none of it predictable
+from the information at the decision with rules or a walk-forward learner. The one robust gain is a static parameter
+(`sv75_0.15`), which is tuning bess, not a decision by the agent.
 
 Also found: `fcr_share` ends nearly every day empty (mean 0.01 MWh), below the lowest grid level (0.15 MWh).
