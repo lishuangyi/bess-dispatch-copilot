@@ -1,7 +1,7 @@
 # Experiment 3: the brain prices the aFRR capacity offers
 
-Status: **protocol written 2026-12-11 before the gated replays of step 1.** The test period 2026-07-01 to 2026-11-22
-stays sealed.
+Status: **step 1 passed (2026-12-11); step 2 (the model) next.** Protocol committed (2527af6) before the gated
+replays of step 1. The test period 2026-07-01 to 2026-11-22 stays sealed.
 
 Disclosure: before this protocol, per-MW capacity revenue (no plan, no replay) was computed for 2025, 2026 Q1 and the
 development period: bess 572 EUR/day per MW in every product on the development days, hindsight best of bess's 19
@@ -57,3 +57,19 @@ bess's menu, DA prices of D-1, weather forecasts of D (solar, wind) and the cale
 Comparators with the same information: `shift0`, the static rule, and a walk-forward learner of the shift on the
 same inputs (weather included). **Pass: at least +5 EUR/day over `shift0` and over the best comparator, positive
 without its best week** (paired 7-day block bootstrap, 95 % interval reported).
+
+## Results
+
+**Step 0: passes.** `shift0` reproduces `fcr_share`'s plan on all 91 development days (grid power, stored energy,
+accepted aFRR MW, FCR share and pay identical), and its replay net is `fcr_share`'s 569.07 EUR/day.
+
+**Step 1: passes.** Replay net, EUR/day, development days (91), paired 7-day block bootstrap, 95 %:
+
+| Fill | `shift0` | `static-2` | `oracle` | `oracle` − stronger control | without its best week |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| 0 (primary) | 569.07 | 572.32 | 631.61 | +59.29 [+46.56, +77.67] | +52.85 |
+| 2 % | 562.39 | 565.97 | 623.74 | +57.77 [+45.19, +75.91] | +51.37 |
+
+The static rule (shift −2 on every product, best on 2025) adds +3.26 [−7.89, +15.25] over bess's quotes. At plan
+level the oracle's aFRR pay is +74 EUR/day and its DA −5 (rejected capacity returns to DA, accepted capacity
+displaces some arbitrage).
