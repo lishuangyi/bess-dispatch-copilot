@@ -1,6 +1,7 @@
 # Experiment 4: the brain prices the aFRR capacity offers with the learner as a tool
 
-Status: **protocol (2026-12-11), not run.** The test period 2026-07-01 to 2026-11-22 stays sealed.
+Status: **stopped at gate 1 (2026-12-11): the model with the tool does not beat the tool alone.** Gate 2 not run.
+The test period 2026-07-01 to 2026-11-22 stays sealed.
 
 ## Why
 
@@ -45,4 +46,21 @@ Only if both pass is a sealed test of `llm_think_tool` against `learner` and `sh
 
 ## Results
 
-Not run.
+**Gate 1: fails.** Replay net, EUR/day, development days (91), fill 0, paired 7-day block bootstrap, 95 %:
+
+| Arm | Net | aFRR capacity | − `learner` | without its best week | − `shift0` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `shift0` (bess) | 569.07 | 429.57 | | | |
+| `learner` (the tool alone) | 584.83 | 448.47 | | | +15.76 [−1.38, +30.48] |
+| `llm_think` (exp. 3, no tool) | 571.29 | 430.03 | −13.53 | −17.12 | +2.23 |
+| `llm_think_tool_qwen_ls` | 579.45 | 440.72 | **−5.38** [−13.22, +2.80] | −7.55 | +10.38 [−7.30, +27.02] |
+
+The pass needed +5 over `learner`. The tool lifts the model by +8.16 [−2.96, +17.84], but the model's changes to the
+tool's picks lose money. Run: 98 days, every product parsed every day, no error, about 80 s per day, memory flat.
+
+Where (per-MW capacity revenue against `learner`'s quotes, EUR/day per MW in every product): the model changed a
+third of the tool's picks, mostly by lowering its high quotes (199 cuts, about half of them from the tool's +4).
+Cuts that rescued a rejection earned +14.9 (15 cases), cuts the tool did not need cost −15.7 (176 cases). Raises
+over the tool's pick earned +2.9 when accepted and lost −11.0 when rejected (12 cases). In total −8.9 per MW. The
+model reads the tool's high quotes as risky and buys safety it does not need; its own reasons do not add information
+the tool lacks.
