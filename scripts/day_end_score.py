@@ -10,6 +10,7 @@ the grid plans of bess's step `rl` (start level = the previous day's choice, 1.0
 <out>/plans/<name>.parquet, replayed second by second (energy bid tier sv75_0.3, recovery paths mid_bid_rid and
 mid_bid, lead 2) and settled by bess's ledger with the stored-energy mark of bess's own three-market replay, so the
 net is comparable to bess's arms. `bess:<plan>` replays one of bess's plans (e.g. bess:fcr_share) as it stands;
+`plan:<name>=<file>.parquet` a prepared plan (with <file>_daily.parquet next to it, its plan column equal to <name>);
 `mix:<name>=choices.parquet` takes each day (columns day, plan) from the named bess plan; `tiers:<name>=<plan>:
 schedule.parquet` replays a bess plan with the aFRR energy-bid rule of each day from the schedule (columns day,
 tier; days not in it use --tier), in one continuous replay (stored energy and recovery orders carried).
@@ -127,6 +128,12 @@ def main(argv: list[str] | None = None) -> None:
                 pl.concat(parts, how="diagonal").sort("day", *(["q"] if suffix == "" else [])).write_parquet(
                     plans / f"{name}{suffix}.parquet"
                 )
+        elif spec.startswith("plan:"):
+            # plan:<name>=<file>.parquet: a prepared plan with its <file>_daily.parquet (e.g. scripts/bid_plans.py)
+            name, f = spec.removeprefix("plan:").split("=", 1)
+            src = Path(f).resolve()
+            for suffix in ("", "_daily"):
+                shutil.copyfile(src.with_name(f"{src.stem}{suffix}.parquet"), plans / f"{name}{suffix}.parquet")
         elif spec.startswith("bess:"):
             name = spec.split(":", 1)[1]
             for suffix in ("", "_daily"):

@@ -1,0 +1,59 @@
+# Experiment 3: the brain prices the aFRR capacity offers
+
+Status: **protocol written 2026-12-11 before the gated replays of step 1.** The test period 2026-07-01 to 2026-11-22
+stays sealed.
+
+Disclosure: before this protocol, per-MW capacity revenue (no plan, no replay) was computed for 2025, 2026 Q1 and the
+development period: bess 572 EUR/day per MW in every product on the development days, hindsight best of bess's 19
+quantile levels 919, of the five-shift menu below about +92, static shifts −2 to +7 (2025 and development). Those
+numbers chose the menu; the gates below were set after seeing them.
+
+## Why this decision
+
+Experiment 2 showed that `fcr_share` sells nearly the whole battery as aFRR capacity in the day blocks; aFRR capacity
+is 430 of its 569 EUR/day on the development days ([intraday_experiment.md](intraday_experiment.md)). The capacity is
+paid as bid (D-1 09:00, 2 directions x 6 four-hour blocks): accepted if the quote is at most the marginal price of
+the product, paid the quote. bess quotes from walk-forward XGB quantiles of log(marginal / lag-1 average) at 19
+levels (bess/bidding/capacity.py). Its quotes are accepted 92 % of the time and earn about half of what quoting the
+marginal would. The headroom sits in a few products (negative direction 08-16, positive 12-16), where the marginal
+often jumps to 1.5 times bess's quote, and is weakly persistent from day to day.
+
+The decision is a closed loop across days: each gate the brain sees how yesterday's quotes fared.
+
+## The decision
+
+For each of the 12 products of D, at D-1 09:00: one of five quotes, bess's own quantile quote shifted by k levels,
+k in {−4, −2, 0, +2, +4} (clipped to the 19 levels; 0 = bess's quote). Rule floor: the quote is one of the menu's
+(between bess's 5 % and 95 % quantile quotes); offered MW and the FCR share stay bess's stage-1 decision.
+
+## Execution and settlement
+
+`scripts/bid_plans.py`: bess's planner for `fcr_share`'s exact spec, with one change. Stage 1 (FCR share, offered aFRR
+MW) runs on bess's quotes as in `fcr_share`; the arm's quote decides acceptance (quote <= marginal x (1 − fill)) and
+the aFRR pay; stage 2 re-solves DA with the accepted MW, so rejected capacity returns to DA. Every arm is one chain
+from 2026-03-25 (warm-up; scored from 2026-04-01) and carries its own stored energy. Then bess's delivery replay and
+ledger (`scripts/day_end_score.py plan:`, tier `sv75_0.3`, path `mid_bid_rid`, k = 0). Price taker: a 1 MW quote
+does not move the marginal (German allocation about 2 GW per product). Fill: primary 0; sensitivity 2 % (a quote is
+accepted only 2 % below the marginal, for ties and near-cutoff quotes).
+
+## Step 0: reproduction
+
+`shift0` (bess's quotes through this planner) must reproduce `fcr_share`'s plan on every development day.
+
+## Step 1: is the menu's headroom real in the full P&L? (CPU, hindsight)
+
+Arms on the development period 2026-04-01 to 2026-06-30: `shift0` (= bess), `static<k>` (the best static shift on 2025
+at per-MW revenue, frozen), `oracle` (hindsight: per product the highest menu quote accepted, else the lowest).
+
+**Pass: replay net of `oracle` at least +15 EUR/day over the stronger of `shift0` and `static<k>`, and at least +5
+without its best week, at fill 0 and at fill 2 %.** Otherwise the menu cannot pay for a brain and the experiment
+stops before the model runs.
+
+## Step 2: the brain (only if step 1 passes; details fixed before it runs)
+
+One call per day (thinking), 12 choices. Inputs from an explicit allowlist, all published by D-1 09:00: per product
+the marginal, average and minimum prices of the last auctions, the brain's own last quotes, acceptance and margin,
+bess's menu, DA prices of D-1, weather forecasts of D (solar, wind) and the calendar; the realised marginal of D never.
+Comparators with the same information: `shift0`, the static rule, and a walk-forward learner of the shift on the
+same inputs (weather included). **Pass: at least +5 EUR/day over `shift0` and over the best comparator, positive
+without its best week** (paired 7-day block bootstrap, 95 % interval reported).
