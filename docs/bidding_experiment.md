@@ -1,6 +1,6 @@
 # Experiment 3: the brain prices the aFRR capacity offers
 
-Status: **step 1 passed (2026-12-11); step 2 (the model) next.** Protocol committed (2527af6) before the gated
+Status: **stopped at step 2 (2026-12-11): the model does not pass.** Step 1 passed. Protocol committed (2527af6) before the gated
 replays of step 1. The test period 2026-07-01 to 2026-11-22 stays sealed.
 
 Disclosure: before this protocol, per-MW capacity revenue (no plan, no replay) was computed for 2025, 2026 Q1 and the
@@ -87,3 +87,29 @@ accepted aFRR MW, FCR share and pay identical), and its replay net is `fcr_share
 The static rule (shift −2 on every product, best on 2025) adds +3.26 [−7.89, +15.25] over bess's quotes. At plan
 level the oracle's aFRR pay is +74 EUR/day and its DA −5 (rejected capacity returns to DA, accepted capacity
 displaces some arbitrage).
+
+**Step 2: the model fails; the learner is the better rule.** Replay net, EUR/day, development days (91), fill 0,
+paired 7-day block bootstrap, 95 %:
+
+| Arm | Net | aFRR capacity | DA | − `shift0` | without its best week |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `shift0` (bess) | 569.07 | 429.57 | 162.53 | | |
+| `learner` | 584.83 | 448.47 | 162.13 | +15.76 [−1.38, +30.48] | +11.50 |
+| `llm_think_qwen_ls` | 571.29 | 430.03 | 163.66 | +2.23 [−11.07, +18.55] | −3.79 |
+
+`llm_think_qwen_ls` − `learner`: −13.53 [−24.99, +0.77], −17.12 without its best week. The pass needed +5 over both.
+
+The run: 98 days (warm-up from 03-25), every product parsed on every day (no fallback), median 78 s per day, about
+11,800 characters of thinking. The first attempt was stopped after 13 days for low memory (the server's RAM prompt
+cache, now `--cache-ram 0`, `docs/models.md`); recorded replies were reused, so no day was asked twice.
+
+Why it fails (per-MW capacity revenue against bess's quotes, EUR/day per MW in every product): the model moves 37 %
+of the quotes, the learner 61 %. Raises that stay accepted earn the model +13.6, raises that lose the auction cost
+−16.3 (16 cases); the learner +32.8 and −22.3. 80 of the model's 90 cuts were not needed (bess's quote was accepted
+anyway, −3.5). In total +0.1 per MW for the model, +22.9 for the learner. The model hedges both ways without an edge:
+its raises are not aimed at the products and days where the marginal is high.
+
+The learner was not in the gate as a candidate, but it is the stronger result here: +15.8 EUR/day, +11.5 without its
+best week, with an interval that touches zero on 91 days. It would need its own pre-registered confirmation (2025
+and Q1-26 as further development periods) before it goes near the sealed test.
+
