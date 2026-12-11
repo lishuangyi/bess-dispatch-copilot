@@ -164,19 +164,24 @@ def cash(day: Day, trades: list[Trade | None], b: Battery, cost: float = COST) -
     return float(np.sum(dg * day.idx) - cost * np.sum(np.abs(dg)))
 
 
-def best(day: Day, b: Battery, cost: float = COST, gates: tuple[str, ...] = ("G1", "G2")):
-    """Hindsight best feasible combination (one action per gate) by first-order cash: (value, [trade per gate])."""
+def combos(day: Day, b: Battery, gates: tuple[str, ...] = ("G1", "G2")) -> list[tuple[Trade | None, Trade | None]]:
+    """Every feasible (G1, G2) pair other than (hold, hold); G1's trade must keep the floor on its own."""
     menus = [menu(g) if g in gates else [None] for g in ("G1", "G2")]
-    top = (0.0, [None, None])
+    out = []
     for t1 in menus[0]:
         if t1 is not None and floor_check(day, [t1], b) is not None:
-            continue  # G1's trade must keep the floor on its own
+            continue
         for t2 in menus[1]:
-            if t1 is None and t2 is None:
-                continue
-            if floor_check(day, [t1, t2], b) is not None:
-                continue
-            v = cash(day, [t1, t2], b, cost)
-            if v > top[0] + TOL:
-                top = (v, [t1, t2])
+            if (t1 is not None or t2 is not None) and floor_check(day, [t1, t2], b) is None:
+                out.append((t1, t2))
+    return out
+
+
+def best(day: Day, b: Battery, cost: float = COST, gates: tuple[str, ...] = ("G1", "G2"), pairs=None):
+    """Hindsight best feasible combination (one action per gate) by first-order cash: (value, [trade per gate])."""
+    top = (0.0, [None, None])
+    for t1, t2 in combos(day, b, gates) if pairs is None else pairs:
+        v = cash(day, [t1, t2], b, cost)
+        if v > top[0] + TOL:
+            top = (v, [t1, t2])
     return top
