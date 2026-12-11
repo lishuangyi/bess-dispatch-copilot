@@ -3,6 +3,7 @@
     BESS_ARTIFACT_ROOT=... .venv/bin/python scripts/bid_brain.py run --policy llm-think --model qwen_ls \
         --mode record --start 2026-03-25 --end 2026-06-30 --tag dev
     ... run --policy learner | shift0 | static-2 ...
+    ... run --policy llm-think-tool ...   (experiment 4: the learner's estimates in the brief)
     ... fast results/brain/bids/runs/dev/*.parquet
 
 `run` writes results/brain/bids/runs/<tag>/<policy>.parquet (day, dir, block, shift, quote: a quotes file for
@@ -93,17 +94,30 @@ class Learner:
         self.clf.fit(np.asarray(X, float), np.asarray(y))
         print(f"  learner fitted for {month}: {len(y)} product-days", flush=True)
 
-    def choose(self, s: bd.BidSituation) -> bd.Choice:
+    def probs(self, s: bd.BidSituation) -> list[dict]:
+        """Per product: shift -> P(accepted) = P(the highest accepted shift is this one or higher)."""
         m0 = s.day.replace(day=1)
         if self.month != m0:
             self._fit(m0)
             self.month = m0
         P = self.clf.predict_proba(np.asarray(features(s), float))
         cls = list(self.clf.classes_)
-        shifts = {}
-        for i, p in enumerate(s.products):
+        out = []
+        for i in range(len(s.products)):
             pc = {c: P[i, cls.index(c)] if c in cls else 0.0 for c in range(len(bd.SHIFTS) + 1)}
-            ev = {k: p.menu[k] * sum(pc[c] for c in range(j + 1, len(bd.SHIFTS) + 1)) for j, k in enumerate(bd.SHIFTS)}
+            n = len(bd.SHIFTS) + 1
+            out.append({k: float(sum(pc[c] for c in range(j + 1, n))) for j, k in enumerate(bd.SHIFTS)})
+        return out
+
+    def annotate(self, s: bd.BidSituation) -> None:
+        """Experiment 4: the learner as the model's tool."""
+        for p, pa in zip(s.products, self.probs(s), strict=True):
+            p.tool = pa
+
+    def choose(self, s: bd.BidSituation) -> bd.Choice:
+        shifts = {}
+        for p, pa in zip(s.products, self.probs(s), strict=True):
+            ev = {k: p.menu[k] * pa[k] for k in bd.SHIFTS}
             shifts[p.name] = max(ev, key=lambda k: (ev[k], -abs(k)))
         return bd.Choice(shifts, {})
 
@@ -139,7 +153,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--policy", required=True, help="llm | llm-think | learner | shift0 | static<k>")
+    r.add_argument("--policy", required=True, help="llm | llm-think | llm-think-tool | learner | shift0 | static<k>")
     r.add_argument("--model", default="qwen_ls")
     r.add_argument("--mode", default="replay", choices=["replay", "record", "live"])
     r.add_argument("--start", required=True)
@@ -163,7 +177,8 @@ def main(argv: list[str] | None = None) -> None:
 
         m = SiteSettings.load().notices.models[a.model]
         client = OllamaClient(a.model, m, Recording(OUT / "recordings" / f"bids_{a.model}.jsonl"), a.mode)
-        pol = bd.Model(client, think=a.policy.endswith("-think"))
+        tool = Learner(inp, _cap(root)) if a.policy.endswith("-tool") else None
+        pol = bd.Model(client, think="-think" in a.policy, tool=tool)
     out = OUT / "runs" / a.tag
     out.mkdir(parents=True, exist_ok=True)
     df = bd.run(pol, inp, dt.date.fromisoformat(a.start), dt.date.fromisoformat(a.end), out / f"{pol.name}.jsonl")

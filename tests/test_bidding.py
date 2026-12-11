@@ -86,3 +86,21 @@ def test_static_policy_and_the_loop_feed_back_own_quotes():
     df = bd.run(bd.Static(2), inp, dt.date(2026, 5, 1), dt.date(2026, 5, 2))
     assert df.height == 24 and set(df["shift"]) == {2}
     assert inp.last_own == {p: 12.0 for p in bd.PRODUCTS}  # quotes of the previous day
+
+
+def test_tool_brief_shows_estimates_and_pick_and_the_pick_is_the_fallback():
+    s = situation()
+    for p in s.products:
+        p.tool = {-4: 1.0, -2: 0.95, 0: 0.9, 2: 0.8, 4: 0.3}  # quotes 6, 8, 10, 12, 14: pay 6, 7.6, 9, 9.6, 4.2
+    assert {bd.tool_pick(p) for p in s.products} == {2}
+    b = bd.render(s)
+    assert b.count("tool: P(accepted)") == len(bd.PRODUCTS) and "pick +2" in b and "+2: 38.4" in b
+    assert "2026" not in b
+    default = {p: bd.tool_pick(q) for p, q in zip(bd.PRODUCTS, s.products, strict=True)}
+    sh, _, bad = bd.parse(json.dumps({"assessment": "x", "shifts": {bd.PRODUCTS[0]: -2}}), default)
+    assert sh[bd.PRODUCTS[0]] == -2 and sh[bd.PRODUCTS[1]] == 2 and len(bad) == len(bd.PRODUCTS) - 1
+
+
+def test_tool_prompt_extends_the_model_prompt():
+    assert bd.SYSTEM_TOOL.startswith(bd.SYSTEM.split("Think briefly:")[0])
+    assert "Start from the tool's pick" in bd.SYSTEM_TOOL and bd.PROMPT_VERSION_TOOL != bd.PROMPT_VERSION

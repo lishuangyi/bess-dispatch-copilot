@@ -1,4 +1,5 @@
-"""Experiment 3: the brain prices the aFRR capacity offers (docs/bidding_experiment.md).
+"""Experiments 3 and 4: the brain prices the aFRR capacity offers (docs/bidding_experiment.md,
+docs/bidding_tool_experiment.md: the same brief plus the learner's acceptance estimates as a tool).
 
 Each delivery day D, at the aFRR capacity gate (D-1 09:00), for each of the 12 products (direction x 4-hour block):
 one of five quotes, bess's own quantile quote shifted by k levels, k in SHIFTS. Pay-as-bid: accepted if the quote is
@@ -54,6 +55,7 @@ class Product:
     min_1: float | None
     own_quote_1: float | None  # the policy's quote for D-1
     own_accepted_1: bool | None
+    tool: dict | None = None  # experiment 4: shift -> the tool's P(accepted)
 
 
 @dataclass
@@ -192,7 +194,30 @@ def render(s: BidSituation) -> str:
             f"- {p.name}: quotes [{menu}]; marginals [{', '.join(_f(x) for x in p.marginals)}]; "
             f"today avg {_f(p.avg_1)}, lowest {_f(p.min_1)}; your quote today {own}"
         )
+        if p.tool is not None:
+            acc = ", ".join(f"{k:+d}: {p.tool[k]:.2f}" for k in SHIFTS)
+            pay = ", ".join(f"{k:+d}: {4 * p.menu[k] * p.tool[k]:.1f}" for k in SHIFTS)
+            lines.append(f"  tool: P(accepted) [{acc}]; expected pay EUR [{pay}]; pick {tool_pick(p):+d}")
     return "\n".join(lines)
+
+
+PROMPT_VERSION_TOOL = "brain_bids_tool/1"
+SYSTEM_TOOL = SYSTEM.replace(
+    "Think briefly:",
+    "You also have a tool: a statistical model trained on the past two years of auctions with the information "
+    "you see (not your own results). Per product it gives, for each of the five quotes, the probability that it "
+    "is accepted and the expected pay (price x probability x 4 h), and its pick, the quote with the highest "
+    "expected pay. Its estimates are usually reasonable, but it can miss what is unusual about tomorrow and it "
+    "does not see whether your offers were accepted today. Start from the tool's pick for each product and "
+    "change it only where your reading of the situation gives a clear reason; keep the pick otherwise.\n\n"
+    "Think briefly:",
+)
+assert SYSTEM_TOOL != SYSTEM
+
+
+def tool_pick(p: Product) -> int:
+    """The tool's pick: highest expected pay, ties to the smaller shift."""
+    return max(SHIFTS, key=lambda k: (p.menu[k] * p.tool[k], -abs(k)))
 
 
 SCHEMA = {
@@ -211,8 +236,8 @@ SCHEMA = {
 }
 
 
-def parse(content: str) -> tuple[dict, str | None, list[str]]:
-    """(product -> shift, assessment, products that fell back to 0)."""
+def parse(content: str, default: dict | None = None) -> tuple[dict, str | None, list[str]]:
+    """(product -> shift, assessment, products that fell back to `default` (0 where not given))."""
     msg = json.loads(content)
     raw = msg.get("shifts", {}) if isinstance(msg, dict) else {}
     out, bad = {}, []
@@ -221,7 +246,7 @@ def parse(content: str) -> tuple[dict, str | None, list[str]]:
         if isinstance(v, int) and not isinstance(v, bool) and v in SHIFTS:
             out[p] = v
         else:
-            out[p], bad = 0, bad + [p]
+            out[p], bad = (default or {}).get(p, 0), bad + [p]
     return out, (msg.get("assessment") if isinstance(msg, dict) else None), bad
 
 
@@ -245,33 +270,45 @@ class Static:
 class Model:
     """A local model choosing the 12 shifts from the brief (copilot's client: pinned model, recorded replies)."""
 
-    def __init__(self, client, think: bool = True, max_tokens: int = 5000, think_budget: int = 4000):
+    def __init__(self, client, think: bool = True, max_tokens: int = 5000, think_budget: int = 4000, tool=None):
+        """`tool`: experiment 4, an object whose `annotate(s)` sets each product's `tool` estimates."""
         from copilot.classifiers import _chat_body
 
         self._body, self.c, self.think, self.max_tokens = _chat_body, client, think, max_tokens
-        self.think_budget = think_budget
-        self.name = f"llm{'_think' if think else ''}_{client.method}"
+        self.think_budget, self.tool = think_budget, tool
+        self.system, self.version = (SYSTEM_TOOL, PROMPT_VERSION_TOOL) if tool else (SYSTEM, PROMPT_VERSION)
+        self.name = f"llm{'_think' if think else ''}{'_tool' if tool else ''}_{client.method}"
 
     def choose(self, s: BidSituation) -> Choice:
+        default = {p.name: 0 for p in s.products}
+        if self.tool is not None:
+            self.tool.annotate(s)
+            default = {p.name: tool_pick(p) for p in s.products}
         brief = render(s)
-        body = self._body(self.c.m, SYSTEM, brief, SCHEMA, "bids", self.max_tokens)
+        body = self._body(self.c.m, self.system, brief, SCHEMA, "bids", self.max_tokens)
         if self.think:  # llama-server: thinking capped; at the cap the message below ends it and the answer follows
             body["chat_template_kwargs"] = {"enable_thinking": True}
             body["thinking_budget_tokens"] = self.think_budget
             body["reasoning_budget_message"] = BUDGET_MESSAGE
-        row, key, recorded = self.c.call("/v1/chat/completions", body, PROMPT_VERSION)
+        row, key, recorded = self.c.call("/v1/chat/completions", body, self.version)
         info = {"brief": brief, "request_sha256": key, "recorded": recorded}
         if row is None:
-            return Choice({p: 0 for p in PRODUCTS}, info | {"error": "model call failed"})
+            return Choice(default, info | {"error": "model call failed"})
         info["latency_s"] = row.get("latency_s")
         msg = row["reply"]["choices"][0]["message"]
         try:
-            shifts, assessment, bad = parse(msg["content"])
+            shifts, assessment, bad = parse(msg["content"], default)
         except (KeyError, TypeError, json.JSONDecodeError) as e:
-            return Choice({p: 0 for p in PRODUCTS}, info | {"error": f"unparsable reply: {e}"})
+            return Choice(default, info | {"error": f"unparsable reply: {e}"})
         return Choice(
             shifts,
-            info | {"assessment": assessment, "fallback_products": bad, "thoughts": msg.get("reasoning_content")},
+            info
+            | {
+                "assessment": assessment,
+                "fallback_products": bad,
+                "thoughts": msg.get("reasoning_content"),
+                "tool_picks": default if self.tool is not None else None,
+            },
         )
 
 
