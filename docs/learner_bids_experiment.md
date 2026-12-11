@@ -1,6 +1,6 @@
 # Experiment 5: confirm the learner's aFRR capacity quotes on new periods
 
-Status: **protocol (2026-12-11), not run.** The test period 2026-07-01 to 2026-11-22 stays sealed.
+Status: **fails on both periods (2026-12-11); the learner is not taken to the test.** The test period 2026-07-01 to 2026-11-22 stays sealed.
 
 ## Why
 
@@ -50,4 +50,17 @@ protocol, committed before the test is scored. If either fails, the learner is n
 
 ## Results
 
-Not run.
+**Step 0: passes.** `shift0`'s plan equals `fcr_share`'s on all 448 days of P1 and P2 (grid power, stored energy,
+FCR share and pay, accepted aFRR MW: every difference 0).
+
+**Gates: both periods fail.** Replay net, EUR/day, paired 7-day block bootstrap, 95 %:
+
+| Period | `shift0` | `static-2` | `learner` | `learner` − `shift0` | `learner` − `static-2` | without its best week | fill 2 %: − `shift0` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| P1 2025 (365 d) | 534.76 | 544.49 | 537.62 | +2.86 [−6.03, +13.53] | −6.87 [−21.00, +5.51] | −8.45 | −2.87 [−13.01, +9.07] |
+| P2 2026 Q1 (83 d) | 234.77 | 237.24 | 238.35 | +3.57 [−1.53, +8.31] | +1.11 [−7.60, +10.88] | −2.68 | +1.07 [−3.09, +4.87] |
+
+Gate 1 needed +5 over the stronger control and > 0 without the best week; gate 2 > 0 at fill 2 %. P1 fails both
+(`static-2` is in-sample on P1), P2 fails gate 1. The learner's +15.76 on the development days does not carry to
+the other periods: there it is +3 over bess's quotes, inside the noise, and no better than shifting every quote two
+levels down.
