@@ -58,6 +58,20 @@ Comparators with the same information: `shift0`, the static rule, and a walk-for
 same inputs (weather included). **Pass: at least +5 EUR/day over `shift0` and over the best comparator, positive
 without its best week** (paired 7-day block bootstrap, 95 % interval reported).
 
+## Step 2 settings (fixed 2026-12-11 before the model's development run was scored)
+
+- Model arm `llm_think_qwen_ls`: Qwen3.5-4B Q4_K_M on the pinned llama-server (build b1-1579b02, one slot, seed 0,
+  temperature 0, `--reasoning auto`, context 12,288), prompt `brain_bids/2` (`src/copilot/brain/bidding.py`), thinking
+  capped at 4,000 tokens per day (`thinking_budget_tokens`; at the cap the message "Time is up: decide now with what
+  you have." ends it), strict JSON schema with the five shifts per product; a product with no valid shift keeps bess's
+  quote. One call per day, chained: the brief shows its own quotes of D-1 and whether they were accepted.
+  Development notes: prompt v1 and an uncapped v2 exhausted 6,000 / 9,000 tokens of thinking without an answer on the
+  first three days; the cap was added after that, before any day was scored.
+- Comparator `learner` (`scripts/bid_brain.py`): walk-forward by month, per product a gradient-boosting classifier of
+  the highest accepted shift on the same gate-time inputs (bess's quote history instead of its own), trained on every
+  product-day from 2024-01-08 to two days before the month; quote = argmax quote x P(accepted).
+- Comparators `shift0` and `static-2` as in step 1. Development period scored from 2026-04-01 (warm-up from 03-25).
+
 ## Results
 
 **Step 0: passes.** `shift0` reproduces `fcr_share`'s plan on all 91 development days (grid power, stored energy,
