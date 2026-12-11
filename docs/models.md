@@ -19,8 +19,13 @@ The server runs with:
 
 ```
 llama-server -m <qwen3.5-4b-q4_k_m-text.gguf> -a qwen3.5-4b-text -c 4096 -ngl 99 \
-  -np 1 -nocb --no-cache-prompt --cache-reuse 0 -s 0 --reasoning off --host 127.0.0.1 --port 8081
+  -np 1 -nocb --no-cache-prompt --cache-reuse 0 --cache-ram 0 -s 0 --reasoning off --host 127.0.0.1 --port 8081
 ```
+
+`--cache-ram 0` turns off the server's prompt cache in system memory (8 GiB by default in this build). Prompt reuse
+is already off, so the flag does not change replies, but without it the server grew to about 9 GB and the long
+bidding run was stopped for low memory. The bidding brain (`docs/bidding_experiment.md`) uses the same server with
+`-c 12288 --reasoning auto`, because it thinks before it answers.
 
 Each request also sets:
 
