@@ -275,3 +275,21 @@ researcher sessions to measure their spread, finish D.
   low wind/solar in winter); a terminal value instead of the fixed bump. A mitigated policy would need a fresh
   confirmation window.
 
+### r3_T (2026-12-12, 7 of 40 evaluations): kept the incumbent
+
+A linear terminal value does not help: +0.9 x DA mean in both stages -2.1 against the incumbent; a terminal value
+instead of the bump -3.95 against bess (the solver fills the battery to 1.8-1.9 MWh and loses NEG5 and next-day NEG0).
+The value of carried energy is concave: the first 1.05 MWh per MW backs the overnight POS, more only adds a morning
+sale and uses up downward room. Other sizing x1.25 / x0.9 and a 7-day price level in the bump: within +-1. Final =
+r1_A (search +34.32 on 2024Q2-2025Q2, fill 2 % +33.47).
+
+## Validation 2026 H1: nominee locked (2026-12-12, before any 2026 result is seen)
+
+- Nominee: **r1_A** only, `results/brain/research/runs/r1_A/workspace/final/decide.py`, sha256 `97c33a0824fe1ebb5d3aa0e36333508ccfa09e72ae660ea15d294ca2c9744a85`.
+  Round 2 and 3 produced no candidate that beats it on development data (r2_Ainc, r3_T kept it; A2/A3 are variants).
+- Run: `check_nominee.py` on 2026-01-01..06-30 (one continuous chain per arm, stage-1 information 12:00 as bess),
+  replay tier sv75_0.3, path mid_bid_rid, k = 0, vs bess `fcr_share` planned by the same planner.
+- Pass (registered in the ladder): mean >= +5 EUR/day, > 0 in Q1 and in Q2, > 0 without the best week, > 0 at fill 2 %.
+  Reported besides: 95 % CI, k = 1, mark 0. No revision or replacement after it is seen. If it fails, the campaign
+  stops and the sealed test stays closed.
+
