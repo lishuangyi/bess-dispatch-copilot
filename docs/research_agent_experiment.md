@@ -254,3 +254,24 @@ One continuous 2025 chain per arm (365 days), replayed; paired vs bess (7-day bl
 Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
 next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
 researcher sessions to measure their spread, finish D.
+
+### Critic r3_C (2026-12-12, 6 of 6 evaluations; report `runs/r3_C/workspace/final/CRITIQUE.md`)
+
+- Reproduces the gain (+33.5 EUR/day over 2024Q2-2025Q4 at fill 2 %, every quarter positive). Of the +85.7 aFRR gain,
+  POS5 brings +57.6 and POS0 +14.7, paid with -53 of DA: a one-factor bet on the overnight POS price.
+- 1. Weak overnight POS prices (main risk): with POS5/POS0 quotes x1/3 on both sides the edge is -11.4 (se 2.5),
+  negative in all 7 quarters; break-even at 0.45-0.60 of the observed overnight prices, the +5 bar at 0.57-0.74 in
+  winter quarters. The winter POS5 premium over POS1-4 fell every year (Q4 ratio 0.84, 0.71, 0.55, 0.36 in
+  2022-2025; Q1 1.11, 0.76, 0.46 in 2023-2025). Weak months already: Nov 2024 -0.4, Dec 2025 +2.2.
+- 2. Evening scarcity spikes: days with DA max > 400 (1.9 %) average -114 (-2.1 EUR/day); worst 2024-11-06 -543.
+- 3. Release/re-entry after a rejected POS5 (stage 2 has no terminal value and sells the stored energy): re-entry days
+  -61.6 on average, about +0.8 net with the release days.
+- Not confirmed: a uniform fall of all aFRR prices to 1/3 keeps the edge (+23.6, all quarters positive; the carried
+  energy turns into DA arbitrage across midnight); no bias from counting carried energy at quarter boundaries (-1.1
+  to 0); no chain restarts inside periods.
+- Flagged: the policy holds exactly the minimum energy for overnight POS, so a POS5 activation leaves too little for
+  POS0 (consistent with the k = 1 replay check above).
+- Suggested mitigations (not evaluated): fall back to bess when q5 + q0 is low or on scarcity signals (D-1 max price,
+  low wind/solar in winter); a terminal value instead of the fixed bump. A mitigated policy would need a fresh
+  confirmation window.
+
