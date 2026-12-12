@@ -201,6 +201,9 @@ halves. It is the round's nominee for the 2026 H1 validation step.
   (search +37.50, 9 evaluations), A3 a next-day credit (POS0 quote + 0.28 x NEG0 quote + 1.105 x DA/4) x 1.5
   (search +38.35, 11 evaluations). A2 on 2025, plan level: +12.41 / +43.31 / +44.04 / +25.44 by quarter, +31.37.
   Three of three researcher sessions found the mechanism.
+- 2025 full-year replay of the repeats (bess 534.76 EUR/day; same settings): A2 +33.77 [+24.73, +43.02], without best
+  week +32.17, by quarter +22.4 / +54.3 / +33.7 / +24.6; A3 +39.33 [+31.60, +47.36], +38.17, +26.1 / +55.3 / +50.4 /
+  +25.4. Plan level A3 +32.75 (fill 2 % +30.88).
 
 Nominee: r1_A only (agreed with Codex); A2 and A3 serve as sensitivity checks. Before 2026 H1 is opened, checks on
 2025 (`scripts/research/check_nominee.py`): r1_A and bess each planned as one continuous 2025 chain, with the stage-1
