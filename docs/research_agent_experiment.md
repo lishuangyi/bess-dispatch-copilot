@@ -1,6 +1,6 @@
 # Experiment 6: the LLM as the brain that tunes bess's tools (many architectures, several rounds)
 
-Status: **round 1 registered (2026-12-12), not run.** The test period 2026-07-01 to 2026-11-22 stays sealed.
+Status: **rounds 1-3 run; the nominee r1_A failed the 2026 H1 validation (2026-12-12); campaign stopped.** The test period 2026-07-01 to 2026-11-22 stays sealed.
 
 ## Decision and success criteria (owner, 2026-12-11 to 12)
 
@@ -292,4 +292,26 @@ r1_A (search +34.32 on 2024Q2-2025Q2, fill 2 % +33.47).
 - Pass (registered in the ladder): mean >= +5 EUR/day, > 0 in Q1 and in Q2, > 0 without the best week, > 0 at fill 2 %.
   Reported besides: 95 % CI, k = 1, mark 0. No revision or replacement after it is seen. If it fails, the campaign
   stops and the sealed test stays closed.
+
+### Validation result: r1_A FAILS on 2026 H1 (2026-12-12)
+
+One continuous chain per arm, 181 days, replay vs bess (`results/brain/research/validation/r1_A_2026H1/`):
+
+| Fill | bess net | r1_A - bess [95 % CI] | Without best week | Q1 | Q2 | k = 1 | Mark 0 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 410.19 | **-13.96 [-30.04, -1.39]** | -15.65 | -2.58 | -25.22 | -22.59 | -14.24 |
+| 2 % | 405.54 | -16.57 [-33.12, -2.75] | -18.55 | -2.44 | -30.54 | -24.21 | -16.84 |
+
+Months (fill 0): Jan +6.0, Feb +3.8, Mar -16.9, Apr -1.2, May -27.0, Jun -47.4. Every pass condition fails.
+
+By market, EUR/day (fill 0), r1_A vs bess: Q1 aFRR capacity +28.4, DA -28.8; Q2 aFRR capacity +92.7, DA -104.4. The
+overnight POS still pays more than in 2025, but in 2026 the day-ahead value of the evening energy grew faster: in Q2
+bess earns 162.5 EUR/day on DA (vs 58.1 for r1_A). The fixed bump (0.5 x D-1 mean DA price + POS0 quote) prices the
+carried energy at an average price, while the evening it gives up is priced at the peak; with wider evening spreads
+the bump holds energy on days when selling the evening peak is worth more. The critic's failure mode 2 (evening
+scarcity) was the right family, but it occurred as a broad shift in spreads, not as rare spike days; its summer
+assessment ("safe unless POS5 prices halve") was wrong because it looked only at the POS price side.
+
+Per the ladder the campaign stops here; the sealed test 2026-07-01..11-22 stays closed and unscored. 2026 H1 is now
+used data.
 
