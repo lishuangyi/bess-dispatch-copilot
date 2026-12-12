@@ -192,6 +192,23 @@ Delivery replay (same settings as H1):
 r1_A is positive in all four 2025 quarters in replay (+24.9, +56.7, +48.3, +25.4), lower bound above +27 in both
 halves. It is the round's nominee for the 2026 H1 validation step.
 
+### Round 2 researchers and the nominee checks (2026-12-12 evening)
+
+- r2_Ainc (seeded with r1_A, cutoff 2025-06-30, 6 evaluations) kept the incumbent unchanged: sizing x1.5 / x0.8 on
+  the other products (+23.16 / +26.32 vs the incumbent's +26.16 on 2024Q4-2025Q2) and a bigger POS5 bump (+25.74)
+  did not beat it.
+- r2_A2 and r2_A3 (independent repeats of r1_A) both found the same hole: A2 value_POS5 = q5 + q0 + DA/(0.95 x 4)
+  (search +37.50, 9 evaluations), A3 a next-day credit (POS0 quote + 0.28 x NEG0 quote + 1.105 x DA/4) x 1.5
+  (search +38.35, 11 evaluations). A2 on 2025, plan level: +12.41 / +43.31 / +44.04 / +25.44 by quarter, +31.37.
+  Three of three researcher sessions found the mechanism.
+
+Nominee: r1_A only (agreed with Codex); A2 and A3 serve as sensitivity checks. Before 2026 H1 is opened, checks on
+2025 (`scripts/research/check_nominee.py`): r1_A and bess each planned as one continuous 2025 chain, with the stage-1
+forecast information at 12:00 (as bess) and at 09:00 (the aFRR gate), at fill 0 and 2 %, each replayed; the paired
+result under k = 0, k = 1 and with the stored-energy mark at zero; reserve shortfalls; sha256 of the nominee, its
+inputs and the scoring code. The planner's information time became an environment setting for this
+(`RESEARCH_INFO_TIME`, default 12:00 = unchanged).
+
 Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
 next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
 researcher sessions to measure their spread, finish D.

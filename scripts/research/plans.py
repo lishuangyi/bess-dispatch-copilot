@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import subprocess
 from multiprocessing import get_context
 from pathlib import Path
@@ -26,6 +27,10 @@ CTX = HERE.parents[1] / "results/brain/research/ctx.parquet"
 WARMUP = 7
 DIRS = ("POS", "NEG")
 NL = 19
+
+
+# information time of the stage-1 forecast, D-1 local (bess: 12:00; the aFRR gate is 09:00): a check, not a knob
+INFO_TIME = os.environ.get("RESEARCH_INFO_TIME", "12:00")
 
 
 def period_days(name: str) -> tuple[dt.date, dt.date]:
@@ -214,7 +219,7 @@ def run_chain(job) -> dict:
         real = data.series(res).day_prices(d)
         if prev != d - dt.timedelta(days=1):
             e = battery.e_init
-        info = data.known_at(cal.gate_closure_utc(d, "12:00"), pub)
+        info = data.known_at(cal.gate_closure_utc(d, INFO_TIME), pub)
         f = fc.predict(d, info, res)
         blk = block_of_steps(d, dt_h)
         band_h = band_hours(d) + margin_h
