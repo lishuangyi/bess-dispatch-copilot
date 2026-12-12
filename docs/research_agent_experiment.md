@@ -107,6 +107,14 @@ reverses in full replay. If no nominee clears validation, the campaign stops and
 - The planner gained month periods and candidate schedules (2026-12-12, while round 1 ran); a test showed a schedule
   of bess-equivalent policies equals bess on 2025-01 and 02, and existing paths are unchanged.
 
+## Architecture D, program evolution (registered 2026-12-12)
+
+- Run `r2_D` (`scripts/research/evolve.py`): same cutoff, folds and budget as round 1 (2024-12-31; 2024 Q2-Q4; 40
+  evaluations: 8 generations x 5 children). Archive seeded with bess's own decide. Per child: two best members and
+  one random member as parents; one headless Claude Opus 5.5 call with no tools writes a full `decide` (one idea per
+  child, at most 8 KB) from the brief and the parents' code and fold scores; the evaluator scores it. Final: the best
+  mean among members positive on every fold (else the best mean). Scored with round 1's finals.
+
 ## Results
 
 Not run.
