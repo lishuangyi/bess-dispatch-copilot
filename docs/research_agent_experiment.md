@@ -170,6 +170,28 @@ borrowed inventory. Reading: an open-ended researcher found a structural hole in
 energy, so POS 20-24 h and POS 0-4 h are almost never offered), and it holds forward and in replay. In the
 parametric family the LLM optimiser did not beat random search. The monthly brain changed nothing.
 
+### Round 1 finals on 2025 H2 (validation step, 2026-12-12 evening)
+
+Plan level (184 days):
+
+| Arm | 2025 Q3 | 2025 Q4 | Mean | Without best week | Fill 2 % |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| A | +46.16 | +26.16 | +36.16 | +34.48 | +33.61 |
+| ctrl | +26.44 | +7.04 | +16.74 | +13.04 | +15.28 |
+| B | +6.13 | +12.94 | +9.53 | +6.23 | +11.27 |
+
+Delivery replay (same settings as H1):
+
+| Arm | Net EUR/day | vs bess [95 % CI] | Without best week | Q3 | Q4 | d recovery cost | d inventory |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bess | 550.97 | - | - | - | - | - | - |
+| A | 587.83 | **+36.86 [+27.88, +46.41]** | +34.92 | +48.31 | +25.41 | +6.14 | -0.01 |
+| ctrl | 564.85 | +13.88 [+4.95, +24.67] | +10.52 | +22.72 | +5.05 | +3.16 | -0.53 |
+| B | 559.45 | +8.48 [+1.21, +17.94] | +5.13 | +6.70 | +10.26 | +0.02 | +0.00 |
+
+r1_A is positive in all four 2025 quarters in replay (+24.9, +56.7, +48.3, +25.4), lower bound above +27 in both
+halves. It is the round's nominee for the 2026 H1 validation step.
+
 Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
 next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
 researcher sessions to measure their spread, finish D.
