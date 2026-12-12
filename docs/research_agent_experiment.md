@@ -216,6 +216,26 @@ inputs and the scoring code. The planner's information time became an environmen
   Its children only changed quotes; none found the terminal-value hole. 2025 H1 plan level +6.16 (Q1 +5.55, Q2 +6.76;
   without best week +4.40), fill 2 % +1.99.
 
+### Nominee checks of r1_A on 2025 (continuous chains, 2026-12-12)
+
+One continuous 2025 chain per arm (365 days), replayed; paired vs bess (7-day block bootstrap):
+
+| Stage-1 info | Fill | bess net | k = 0 [95 % CI] | Without best week | k = 1 [95 % CI] | Mark 0 | Unbacked aFRR MWh/day POS, NEG (r1_A / bess) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 12:00 | 0 | 534.76 | +39.36 [+31.60, +47.62] | +37.86 | +18.81 [+11.77, +25.92] | +39.37 | 0.95 / 0.70, 1.94 / 0.68 |
+| 12:00 | 2 % | 521.87 | +36.55 [+29.42, +43.78] | +35.25 | +19.60 [+13.20, +26.16] | +36.55 | 0.89 / 0.63, 1.64 / 0.66 |
+| 09:00 | 0 | 534.76 | identical to 12:00 | | | | |
+| 09:00 | 2 % | 521.87 | identical to 12:00 | | | | |
+
+- Information time: planning with what is known at 09:00 (the aFRR gate) gives the same plans as 12:00 to the cent
+  (the day-ahead prices are published at 13:00; nothing the planner reads changes between 09:00 and 12:00).
+- Continuous chain: +39.36, consistent with the quarter-chain replays (H1 +40.89, H2 +36.86).
+- Stored-energy mark at zero: unchanged (+39.37), so the gain is not inventory valuation.
+- Availability penalty (k = 1): the gain halves to +18.8 (lower bound +11.8). r1_A offers aFRR the stored energy cannot
+  back for 60 min more often, mostly NEG (1.94 vs 0.68 MWh/day): a battery kept charged overnight has less room to
+  absorb energy. This is the main caveat; whether TSO checks would penalise it like k = 1 is a market-rule question.
+- Hashes in `results/brain/research/check/r1_A/hashes.json`.
+
 ## Round 3 (registered 2026-12-12, night)
 
 - Planner hook `"terminal"` (EUR/MWh of energy left at 24:00; solver objective only; stage 1b and stage 2, each
@@ -227,6 +247,9 @@ inputs and the scoring code. The planner's information time became an environmen
 - `r3_C`: critic (task C) of r1_A with data to 2025-12-31, periods 2024Q2..2025Q4, budget 6; writes
   `final/CRITIQUE.md` (failure modes, EUR/day, reproducible cases). Its report is not given to r3_T. It informs the
   decision to open 2026 H1 and any later mitigation, which would then need a fresh confirmation window.
+- Both sessions stopped at 18:32 when the Claude usage limit was reached (1 evaluation each: r3_T incumbent reference
+  on all five periods +34.32; r3_C incumbent on 2025 +32.56). Relaunched fresh after the reset (22:55) in the same
+  workspaces, budget unchanged.
 
 Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
 next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
