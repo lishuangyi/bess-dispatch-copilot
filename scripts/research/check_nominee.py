@@ -52,6 +52,7 @@ def main() -> None:
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)
     ap.add_argument("--n-procs", type=int, default=2)
+    ap.add_argument("--infos", default="12:00,09:00", help="stage-1 information times to run")
     a = ap.parse_args()
     out, cand = a.out.resolve(), a.cand.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -64,7 +65,7 @@ def main() -> None:
     (out / "hashes.json").write_text(json.dumps(hashes, indent=1))
     period = f"{a.start}..{a.end}"
     rows = []
-    for info in ("12:00", "09:00"):
+    for info in a.infos.split(","):
         for fill in (0.0, 0.02):
             d = out / f"i{info.replace(':', '')}_f{fill:g}"
             if not (d / "replay/replay.parquet").exists():
