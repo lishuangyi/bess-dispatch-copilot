@@ -112,4 +112,16 @@ TASKS = {
         "rendering of it is the policy).",
         "Put your final parameters in `final/params.json` instead of `final/decide.py`.",
     ),
+    "E": (
+        "## Your task (architecture E: monthly bidding brain)\n\nIt is the start of {month}. You run the battery's "
+        "capacity bidding month by month: each month you review what happened, adjust the policy where the evidence "
+        "justifies it, and commit the policy for the coming month; you will be called again next month with this "
+        "workspace's journal, lessons and policy.\n\n- `decide_current.py`: the policy in force last month (bess's "
+        "own at the start).\n- `record.md`: the settled month-by-month result of the policies you committed, "
+        "against bess.\n- `journal.md`, `lessons.md`: your notes and validated lessons from earlier months.\n\n"
+        "Commit `final/decide.py` (copy `decide_current.py` if no change is justified). Update `journal.md` (what you "
+        "saw, did and decided this month) and `lessons.md`: keep a lesson only if the evidence holds on at least two "
+        "settled months, remove lessons later evidence contradicts, keep it under 15 lines.",
+        "",
+    ),
 }

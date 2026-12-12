@@ -29,13 +29,16 @@ NL = 19
 
 
 def period_days(name: str) -> tuple[dt.date, dt.date]:
-    """'2025Q3' -> (start, end); '2026H1'; '2025' (a year); 'a..b' (ISO dates)."""
+    """'2025Q3' -> (start, end); '2026H1'; '2025' (a year); '2025-03' (a month); 'a..b' (ISO dates)."""
     if ".." in name:
         a, b = name.split("..")
         return dt.date.fromisoformat(a), dt.date.fromisoformat(b)
     y = int(name[:4])
     if len(name) == 4:
         return dt.date(y, 1, 1), dt.date(y, 12, 31)
+    if name[4] == "-":
+        m = int(name[5:7])
+        return dt.date(y, m, 1), dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)
     if name[4] == "Q":
         q = int(name[5])
         s = dt.date(y, 3 * q - 2, 1)
@@ -83,6 +86,27 @@ def contexts(start: dt.date, end: dt.date) -> dict:
             "products": products,
         }
     return out
+
+
+class Scheduled:
+    """A schedule of candidates, {"schedule": {"2025-01": "/abs/decide.py", ...}}: each delivery month uses its own
+    decide (a fresh worker and state at each switch); months not in the schedule use bess's (rolling brain, 6B/E)."""
+
+    def __init__(self, path: str):
+        self.sched = json.loads(Path(path).read_text())["schedule"]
+        self.month, self.w, self.errors = None, Worker(None), []
+
+    def __call__(self, d: dt.date, ctx: dict | None) -> dict | None:
+        m = f"{d.year}-{d.month:02d}"
+        if m != self.month:
+            self.w.close()
+            self.errors += self.w.errors
+            self.w, self.month = Worker(self.sched.get(m)), m
+        return self.w(d, ctx)
+
+    def close(self):
+        self.w.close()
+        self.errors += self.w.errors
 
 
 class Worker:
@@ -167,7 +191,7 @@ def run_chain(job) -> dict:
     p0, p1 = period_days(period)
     days_res = plan_days("isea.yaml", p0 - dt.timedelta(days=WARMUP), p1)
     ctxs = contexts(days_res[0][0], p1)
-    worker = Worker(candidate)
+    worker = Scheduled(candidate) if candidate and candidate.endswith(".json") else Worker(candidate)
     margin_h = 0.125
     v2, base = profile_config("isea.yaml")
     mspec = resolve_market(base)

@@ -94,6 +94,19 @@ reverses in full replay. If no nominee clears validation, the campaign stops and
 - What round 2 may learn from round 1: the researchers' journals and 2024 results; 2025 H1 results only in aggregate
   per candidate (mean, per quarter), as development data.
 
+## Architecture E, rolling monthly brain (registered 2026-12-12, started with round 1)
+
+- Run `r2_E` (`scripts/research/rolling.py`): one session per month from 2025-01 to 2025-06, Claude Opus 5.5, effort
+  high, budget 6 evaluations a month on the six previous months (each month its own chain; default the last three).
+  Data to the last day of the previous month (all known at the month's first gate). It carries its journal, lessons
+  (kept only if they hold on at least two settled months) and its committed policy; `record.md` shows the settled
+  plan-level result of each committed month against bess. It starts from bess's own policy. If a month's session
+  writes no `final/decide.py`, the incumbent stays.
+- Scored forward: the committed schedule on 2025 Q1 and Q2 (quarter chains, plan level, as round 1's finals), then
+  replay if it leads. Every month it commits is scored on days it had not seen.
+- The planner gained month periods and candidate schedules (2026-12-12, while round 1 ran); a test showed a schedule
+  of bess-equivalent policies equals bess on 2025-01 and 02, and existing paths are unchanged.
+
 ## Results
 
 Not run.
