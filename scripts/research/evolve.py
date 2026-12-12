@@ -17,6 +17,7 @@ import json
 import random
 import re
 import subprocess
+import time
 from pathlib import Path
 
 CAP = 8000
@@ -52,12 +53,24 @@ def parent_text(e: dict) -> str:
     return f"--- {e['id']} (mean {score(e):+.2f}; {folds}) idea: {e['idea']}\n```python\n{e['code']}\n```\n"
 
 
-def ask(prompt: str, model: str, cwd: Path) -> str:
+def ask(prompt: str, model: str, cwd: Path, log: Path) -> str:
+    """One headless call; retried (up to 4 times, with back-off) when it fails or returns no code block."""
     cmd = ["claude", "-p", prompt, "--model", model, "--effort", "high", "--permission-mode", "dontAsk"]
     cmd += ["--setting-sources", "", "--strict-mcp-config", "--settings", json.dumps({"autoMemoryEnabled": False})]
     cmd += ["--tools", ""]
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=1800, stdin=subprocess.DEVNULL)
-    return r.stdout
+    out = ""
+    for k in range(4):
+        try:
+            r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=1800, stdin=subprocess.DEVNULL)
+            out, err, rc = r.stdout, r.stderr, r.returncode
+        except subprocess.TimeoutExpired:
+            out, err, rc = "", "timeout", -1
+        with log.open("a") as f:
+            f.write(f"\n===== try {k} rc {rc}\n{out}\n--- stderr\n{err[-2000:]}\n")
+        if rc == 0 and "```python" in out:
+            return out
+        time.sleep(60 * (k + 1))
+    return out
 
 
 def evaluate(run: Path, f: Path, note: str) -> tuple[float | None, dict, str]:
@@ -83,6 +96,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     run = a.run.resolve()
+    (run / "replies").mkdir(exist_ok=True)
     ws = run / "workspace"
     arch_f = run / "archive.json"
     rng = random.Random(a.seed)
@@ -100,18 +114,24 @@ def main() -> None:
             }
         ]
     gen0 = 1 + max(int(e["id"].split("_")[0][1:]) for e in archive)
+
+    def spent() -> bool:
+        st, cfg = json.loads((run / "state.json").read_text()), json.loads((run / "config.json").read_text())
+        return st["used"] >= cfg["budget"]
+
     for g in range(gen0, gen0 + a.generations):
+        if spent():
+            break
         for c in range(a.children):
-            ranked = sorted(archive, key=score, reverse=True)
+            if spent():
+                break
+            ranked = sorted([e for e in archive if e["code"]], key=score, reverse=True)
             parents = ranked[:2] + ([rng.choice(ranked[2:])] if len(ranked) > 2 else [])
-            reply = ask(
-                PROMPT.format(brief=brief, interface=interface, parents="\n".join(map(parent_text, parents))),
-                a.model,
-                ws,
-            )
+            cid = f"g{g}_c{c}"
+            prompt = PROMPT.format(brief=brief, interface=interface, parents="\n".join(map(parent_text, parents)))
+            reply = ask(prompt, a.model, ws, run / "replies" / f"{cid}.txt")
             m = re.search(r"IDEA:\s*(.+)", reply)
             code = re.search(r"```python\n(.*?)```", reply, re.S)
-            cid = f"g{g}_c{c}"
             if not code or len(code.group(1)) > CAP or "def decide" not in code.group(1):
                 archive.append({"id": cid, "idea": "(invalid reply)", "code": "", "mean": None, "folds": {}})
                 arch_f.write_text(json.dumps(archive, indent=1))
