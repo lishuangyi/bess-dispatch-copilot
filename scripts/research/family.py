@@ -68,7 +68,9 @@ def decide(ctx, state):
         s = P["shift"][p["dir"]][p["block"]]
         x = b0 + s
         if P["mode"] == "ev" and p["p_acc"] is not None:
-            lo, hi = int(max(0, b0 + s + P["band_lo"])), int(min(len(lv) - 1, b0 + s + P["band_hi"]))
+            n = len(lv) - 1
+            lo = int(min(n, max(0, b0 + s + P["band_lo"])))
+            hi = int(max(lo, min(n, b0 + s + P["band_hi"])))
             best = max(range(lo, hi + 1), key=lambda j: (lv[j] * p["p_acc"][j] ** P["gamma"], -abs(j - b0)))
             x = best
         q = _at(lv, x)

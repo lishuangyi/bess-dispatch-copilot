@@ -61,7 +61,7 @@ def ask(prompt: str, model: str, cwd: Path) -> str:
 
 
 def evaluate(run: Path, f: Path, note: str) -> tuple[float | None, dict, str]:
-    r = subprocess.run([str(run / "tools/eval"), f.name, "--note", note], capture_output=True, text=True)
+    r = subprocess.run([str(run / "tools/eval"), str(f), "--note", note], capture_output=True, text=True)
     folds = {
         m.group(1): float(m.group(2))
         for m in re.finditer(r"\| (\d{4}Q\d) \| \d+ \| [\d.-]+ \| [\d.-]+ \| ([+-][\d.]+) \|", r.stdout)
