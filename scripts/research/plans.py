@@ -175,6 +175,35 @@ def parse(out, bq: dict) -> tuple[dict, dict, bool]:
     return q, v, valid
 
 
+def terminal_of(out) -> tuple[float | None, float | None, bool]:
+    """Optional "terminal": a value of the energy left at 24:00 in EUR/MWh (solver objective only, never cash), one
+    number for stage 1b and stage 2 or {"s1b": x, "s2": y}; clipped to [0, 500]. (s1b, s2, valid); None = off."""
+    t = out.get("terminal") if isinstance(out, dict) else None
+    if t is None:
+        return None, None, True
+    if isinstance(t, dict):
+        a, b = t.get("s1b"), t.get("s2")
+    else:
+        a = b = t
+    vals, ok = [], True
+    for x in (a, b):
+        if x is None:
+            vals.append(None)
+            continue
+        try:
+            x = float(x)
+        except (TypeError, ValueError):
+            vals.append(None)
+            ok = False
+            continue
+        if not np.isfinite(x):
+            vals.append(None)
+            ok = False
+            continue
+        vals.append(float(min(500.0, max(0.0, x))))
+    return vals[0], vals[1], ok
+
+
 def run_chain(job) -> dict:
     """One chain (period with warm-up) of one arm. Mirrors scripts/bid_plans.run_plan_quotes (bess v0.5.0)."""
     import sys
@@ -189,7 +218,7 @@ def run_chain(job) -> dict:
     from bess.input.fcr import FCRPrices, block_of_steps
     from bess.input.markets import resolve_market
     from bess.input.prices import load_market_data
-    from bess.milp.model import solve_schedule
+    from bess.milp.model import TerminalValue, solve_schedule
     from bess.planning import lag_prices, learned_bids, plan_days
 
     name, candidate, period, out_dir, fill, root = job
@@ -260,7 +289,11 @@ def run_chain(job) -> dict:
             q, v, valid = bq, bq, True
         else:
             q, v, valid = parse(out, bq)
+        t1b, t2, tok = terminal_of(out)
+        valid = valid and tok
         n_invalid += not valid
+        tv1b = None if t1b is None else TerminalValue(eur_per_mwh=t1b)
+        tv2 = None if t2 is None else TerminalValue(eur_per_mwh=t2)
         qp, qn = q["POS"], q["NEG"]
 
         r1 = solve_schedule(f, dt_h, battery, markets(vals=(bp, bn)), e_init=e, e_final=None)
@@ -271,9 +304,11 @@ def run_chain(job) -> dict:
             y = np.zeros(N_BLOCKS, int)
         cp, cn = np.asarray(mv.get("c_pos", np.zeros(N_BLOCKS))), np.asarray(mv.get("c_neg", np.zeros(N_BLOCKS)))
         floored = bool("y_fcr" in mv and not np.allclose(y, mv["y_fcr"], atol=1e-6))
-        if not (np.allclose(v["POS"], bp, atol=1e-9) and np.allclose(v["NEG"], bn, atol=1e-9)):
+        same_v = np.allclose(v["POS"], bp, atol=1e-9) and np.allclose(v["NEG"], bn, atol=1e-9)
+        if not same_v or tv1b is not None:
             yf = y if has_fcr else None
-            r1b = solve_schedule(f, dt_h, battery, markets(yf, None, (v["POS"], v["NEG"])), e_init=e, e_final=None)
+            ms1b = markets(yf, None, (v["POS"], v["NEG"]))
+            r1b = solve_schedule(f, dt_h, battery, ms1b, e_init=e, e_final=None, terminal=tv1b)
             mv1 = r1b.market_vars or {}
             cp = np.asarray(mv1.get("c_pos", np.zeros(N_BLOCKS)))
             cn = np.asarray(mv1.get("c_neg", np.zeros(N_BLOCKS)))
@@ -283,13 +318,15 @@ def run_chain(job) -> dict:
         acc_p, acc_n = (qp <= mp * (1 - fill) + 1e-9), (qn <= mn * (1 - fill) + 1e-9)
         ap_, an_ = cp * acc_p, cn * acc_n
         r2 = r1
-        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or floored:
+        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or floored or tv2 is not None:
             yf = y if has_fcr else None
             try:
-                r2 = solve_schedule(f, dt_h, battery, markets(yf, (ap_, an_), (bp, bn)), e_init=e, e_final=None)
+                ms2 = markets(yf, (ap_, an_), (bp, bn))
+                r2 = solve_schedule(f, dt_h, battery, ms2, e_init=e, e_final=None, terminal=tv2)
             except RuntimeError:
                 fx = (ap_ * (1 - 1e-6), an_ * (1 - 1e-6))
-                r2 = solve_schedule(f, dt_h, battery, markets(yf, fx, (bp, bn)), e_init=e, e_final=None)
+                ms2 = markets(yf, fx, (bp, bn))
+                r2 = solve_schedule(f, dt_h, battery, ms2, e_init=e, e_final=None, terminal=tv2)
         s = r2.schedule
         rep_ = 4 if res == "hour" else 1
         e_q = np.repeat(s.e[:-1], rep_)

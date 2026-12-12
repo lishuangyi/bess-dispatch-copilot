@@ -212,6 +212,22 @@ result under k = 0, k = 1 and with the stored-energy mark at zero; reserve short
 inputs and the scoring code. The planner's information time became an environment setting for this
 (`RESEARCH_INFO_TIME`, default 12:00 = unchanged).
 
+- r2_D (program evolution) completed 40 evaluations: best g8_c2, search +7.42 (2024 Q2/Q3/Q4 +11.33 / +9.42 / +1.55).
+  Its children only changed quotes; none found the terminal-value hole. 2025 H1 plan level +6.16 (Q1 +5.55, Q2 +6.76;
+  without best week +4.40), fill 2 % +1.99.
+
+## Round 3 (registered 2026-12-12, night)
+
+- Planner hook `"terminal"` (EUR/MWh of energy left at 24:00; solver objective only; stage 1b and stage 2, each
+  switchable; bess's TerminalValue). Test on 2025-03: without it, bess and r1_A plans are identical to the previous
+  planner (max difference 0.0); with 100 EUR/MWh the battery ends days with 0.69 MWh on average.
+- `r3_T`: researcher with the incumbent r1_A and the terminal hook (task A_inc), cutoff 2025-06-30, periods
+  2024Q2..2025Q2 (default 2024Q4, 2025Q1, 2025Q2), budget 40. Scored forward on 2025 H2 against bess and r1_A (r1_A's
+  2025 H2 replay +36.86).
+- `r3_C`: critic (task C) of r1_A with data to 2025-12-31, periods 2024Q2..2025Q4, budget 6; writes
+  `final/CRITIQUE.md` (failure modes, EUR/day, reproducible cases). Its report is not given to r3_T. It informs the
+  decision to open 2026 H1 and any later mitigation, which would then need a fresh confirmation window.
+
 Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
 next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
 researcher sessions to measure their spread, finish D.

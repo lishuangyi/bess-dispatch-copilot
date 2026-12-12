@@ -71,6 +71,11 @@ def decide(ctx: dict, state: dict) -> dict:
 - Index = 4-hour block (0 = 00-04, ..., 5 = 20-24). `quote` in EUR/MW/h, clipped to [0, 1000]. Omit the `"value"` key to
   size offers as bess does; a given `value` (clipped to [0, 1000]) replaces bess's quote in stage 1 sizing.
 - An invalid or missing entry falls back to bess's quote for that product; an exception falls back for the whole day.
+- Optional `"terminal"`: a value of the energy left in the battery at 24:00, EUR/MWh, clipped to [0, 500]; one number
+  for both re-solves or `{"s1b": x, "s2": y}`. It enters only the solver's objective (never cash): in stage 1b (the
+  offers are re-sized with the FCR share fixed) and in stage 2 (the day-ahead schedule re-solved with the accepted
+  aFRR MW). bess plans each day with no such value. Omit it to keep bess's behaviour. The energy kept is the next
+  day's opening energy.
 - `state` is a dict kept between the days of one evaluation chain (each period is its own chain starting 7 days before
   the period). Use it e.g. to remember your own quotes.
 - The module may use the standard library, numpy, polars, scikit-learn and scipy; it runs in a sandbox with no files
@@ -131,6 +136,17 @@ TASKS = {
         "incumbent, robustly; if nothing beats it robustly, submit the incumbent. You decide what to analyse and what "
         "to evaluate (the evaluator reports deltas against bess; evaluate the incumbent to get its reference). Write "
         "`final/decide.py` before your budget is used up.",
+        "",
+    ),
+    "C": (
+        "## Your task (critic)\n\nYou are a risk analyst. The policy in `incumbent/decide.py` (rationale in "
+        "`incumbent/RATIONALE.md`) has been nominated to replace bess's bidding. Your job is to break it: find the "
+        "conditions under which it loses money against bess, quantify them (EUR/day and how often), and judge whether "
+        "they could dominate in another year. Look at e.g. high evening day-ahead spreads, weak POS capacity prices, "
+        "price regime changes, the day after a chain start, and any bias in how the evaluation counts carried energy. "
+        "Every claim needs a reproducible case (dates, numbers, a script or an evaluation). Write `final/CRITIQUE.md`: "
+        "the failure modes ranked by expected EUR/day impact, the evidence, and what would mitigate each. Do not "
+        "write a new policy; you may evaluate the incumbent and small variants of it to measure a failure.",
         "",
     ),
 }
