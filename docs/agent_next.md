@@ -71,3 +71,36 @@ time from public tabular data.
   FCAS, override only if a rolling backtest agrees; GPT-4 class), [arXiv 2603.08477](https://arxiv.org/html/2603.08477)
   (daily thought-action-reflection-journal loop; measures deviation from DP, not profit),
   [TinyAgent, arXiv 2409.00608](https://arxiv.org/abs/2409.00608) (small local models with tool calling).
+
+## Can the agent beat pure bess on P&L? (analysis without new experiments, 2026-12-12, with Codex)
+
+Two meanings of "pure bess": the frozen backtest (`fcr_share` replay, perfect operations) and bess run live without
+a human. An optimiser's own optimum cannot be beaten on the same objective and information; bess's replay can,
+because bess solves a forecast-based problem.
+
+| Channel | Verdict | Planning range, EUR/day (not additive) |
+| :--- | :--- | :--- |
+| 1. Routine daily decisions on public tables (exp 1, 3, 4) | implausible as a repeatable edge | budget 0 (−5 to +5) |
+| 2. New information from notices and rule changes | plausible, sparse | 0 to 2 |
+| 3. Live operations: avoided losses on exceptions | plausible; the strongest route against live bess | 0 to 8 |
+| 4. Agent as offline researcher: proposes and tests changes to bess's models and rules | plausible; best route against the frozen backtest | 0 to 5 |
+| 5. Online switching among bess variants | implausible with current signals | −12 to 0 |
+| 6. A broader decision set (reserve sizing against DA/ID opportunity cost) | unpriced; screen first | 0 until screened |
+
+No published case was found of a local LLM agent beating an optimiser of bess's strength on held-out power-market
+P&L. Adjacent: an LLM adjusting a DRL bidder (GPT-4 class, FCAS), RL about +6 % over MPC (CAISO data), AlphaEvolve
+and CheckMate (search with an automatic evaluator beats engineered heuristics and solvers). FINSABER: LLM trading
+gains shrink over long, broad holdouts.
+
+Success criteria proposed: (1) trading claim: one frozen agent system vs frozen `fcr_share` on the sealed period, at
+least +5 EUR/day, 95 % lower bound above 0, positive without the best week and at fill 2 %, with a same-tools
+control before claiming an online-agent edge; (2) live claim: replay non-inferiority (lower bound above −5 EUR/day)
+plus positive net avoided losses against bess with ordinary fallbacks, incident classes and valuation pre-registered.
+
+Sources added: [FINSABER](https://arxiv.org/abs/2505.07078),
+[AlphaEvolve](https://deepmind.google/blog/alphaevolve-a-gemini-powered-coding-agent-for-designing-advanced-algorithms/),
+[CheckMate](https://arxiv.org/abs/2605.31049), [AutoEnergyDesign](https://arxiv.org/abs/2610.35160),
+[TDMOpt](https://arxiv.org/html/2611.15012v1), [Australian notice holdout](https://arxiv.org/abs/2611.04354),
+[ALPACA go-live](https://www.regelleistung.net/en-us/News/Detail/16078/alpaca-bestaetigung-des-go-live-datums),
+[GB battery availability](https://modoenergy.com/research/English/gb-battery-energy-storage-availability-online-downtime-2026),
+[Gridmatic](https://www.gridmatic.com/blog/impact-of-location-and-optimization-on-maximizing-bess-revenue/index.html).
