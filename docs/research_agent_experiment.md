@@ -115,6 +115,17 @@ reverses in full replay. If no nominee clears validation, the campaign stops and
   child, at most 8 KB) from the brief and the parents' code and fold scores; the evaluator scores it. Final: the best
   mean among members positive on every fold (else the best mean). Scored with round 1's finals.
 
+## Round 2 (registered 2026-12-12, 17:55)
+
+- Validation of round 1 finals on 2025 Q3-Q4 (not seen by any round 1 run; plan level and replay, as for 2025 H1).
+- `r2_Ainc`: researcher (architecture A) seeded with r1_A's final as the incumbent (`incumbent/decide.py` and its
+  rationale): improve it or keep it. Cutoff 2025-06-30, periods 2024Q2..2025Q2 (default 2024Q4, 2025Q1, 2025Q2),
+  budget 40. Scored forward on 2025 Q3-Q4 against bess and against r1_A.
+- `r2_A2`, `r2_A3`: independent repeats of r1_A (same brief, cutoff 2024-12-31, folds, budget). They measure the spread
+  of the researcher process: does it find the terminal-value hole (or something as good) again? Scored on 2025 H1 like
+  r1_A.
+- `r2_D` resumes. At most three LLM sessions at once.
+
 ## Results
 
 ### Round 1 and the first new architectures (2026-12-12)

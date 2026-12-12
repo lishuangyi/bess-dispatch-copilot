@@ -124,4 +124,14 @@ TASKS = {
         "settled months, remove lessons later evidence contradicts, keep it under 15 lines.",
         "",
     ),
+    "A_inc": (
+        "## Your task (architecture A: researcher, with an incumbent)\n\nYou are a quantitative researcher. The "
+        "policy in `incumbent/decide.py` (rationale in `incumbent/RATIONALE.md`) is the current best: it beats bess "
+        "on the earlier periods. Find where it and bess still leave money and design `decide` to earn more than the "
+        "incumbent, robustly; if nothing beats it robustly, submit the incumbent. You decide what to analyse and what "
+        "to evaluate (the evaluator reports deltas against bess; evaluate the incumbent to get its reference). Write "
+        "`final/decide.py` before your budget is used up.",
+        "",
+    ),
 }
+
