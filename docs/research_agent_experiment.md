@@ -117,4 +117,48 @@ reverses in full replay. If no nominee clears validation, the campaign stops and
 
 ## Results
 
-Not run.
+### Round 1 and the first new architectures (2026-12-12)
+
+Searches (2024 Q2-Q4 folds, plan level, delta vs bess, EUR/day):
+
+| Run | Architecture | Evaluations used | Search mean | Final policy |
+| :--- | :--- | ---: | ---: | :--- |
+| r1_A | Researcher (free analysis, writes `decide`) | 9 of 40 | +37.90 | bess's quotes; POS block 5 sizing value += 0.5 x mean DA(D-1) + POS0 quote (energy kept over midnight has value; bess's one-day objective gives it none) |
+| r1_B | Optimiser over the parametric family | 6 of 40 | +4.65 | learner EV, quotes only down (band -2..0), gamma 2, 6 % anchor to the 7-day min marginal, bess sizing |
+| r1_ctrl | Random search over the family (no LLM) | 48 (see note) | +9.76 | c003 (EV quotes with shifts, EV sizing x1.44) |
+| r2_E | Rolling monthly brain, 2025-01..06 | 4 in 6 months | - | bess's own policy every month (no change found consistent across months) |
+| r2_D | Program evolution | 4 of 40 | +2.52 | interrupted; resumed later (below) |
+
+Notes. The family had a bug: with a large shift the EV band could be empty and decide crashed (the day used bess's
+values). 8 control candidates crashed; after the fix they were re-evaluated (budget 40 -> 48, all below c003). B's
+final never hits the case. D's first attempt sent every child with a wrong path (refused, nothing charged); its second
+attempt lost 36 of 40 children to failed calls while several sessions ran (evolve now retries and logs replies).
+
+Forward, 2025 H1 (181 days; none of the runs saw 2025), plan level (`scripts/research/score.py`):
+
+| Arm | 2025 Q1 | 2025 Q2 | Mean | Without best week | Fill 2 % |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| A | +13.81 | +43.81 | +28.89 | +26.47 | +27.67 |
+| ctrl | +2.32 | +29.07 | +15.77 | +12.93 | +11.53 |
+| B | +4.45 | +19.60 | +12.07 | +5.90 | +8.49 |
+| E | 0 | 0 | 0 | 0 | - |
+
+Delivery replay, 2025 H1 (`day_end_score.py plan:`, tier sv75_0.3, path mid_bid_rid, k = 0; bess = the same planner's
+bess plans; paired 7-day block bootstrap, 2000 draws, seed 0):
+
+| Arm | Net EUR/day | vs bess [95 % CI] | Without best week | Q1 | Q2 | dAFRR cap | dDA | dAFRR energy |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bess | 519.71 | - | - | - | - | - | - | - |
+| A | 560.60 | **+40.89 [+28.10, +55.07]** | +37.86 | +24.94 | +56.66 | +77.41 | -49.15 | +31.21 |
+| ctrl | 548.54 | +28.83 [+14.36, +43.93] | +25.49 | +16.06 | +41.46 | +42.46 | -26.65 | +5.24 |
+| B | 531.13 | +11.42 [+1.60, +26.04] | +5.83 | +4.86 | +17.92 | +12.55 | -0.48 | +1.40 |
+
+A carries about 0.94 MWh over midnight (bess 0.02). It pays about 27 EUR/day more recovery cost (c0, in the net),
+and its stored-energy value per chain is the same as bess's (inv 0.32 vs 0.37 EUR/day), so the gain is not
+borrowed inventory. Reading: an open-ended researcher found a structural hole in bess (no terminal value of stored
+energy, so POS 20-24 h and POS 0-4 h are almost never offered), and it holds forward and in replay. In the
+parametric family the LLM optimiser did not beat random search. The monthly brain changed nothing.
+
+Next (round 2, after the pause): validate that the gain is not specific to 2025 H1 (2025 Q3-Q4 at the ladder's
+next step), A-type researchers seeded with A's policy as incumbent (cutoff 2025-06-30), several independent
+researcher sessions to measure their spread, finish D.
