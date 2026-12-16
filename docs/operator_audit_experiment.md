@@ -96,3 +96,51 @@ fact (this makes H smaller, not larger).
    these; the splice error is reported.
 
 Code: `scripts/research/audit.py` (chains, operators, confirmation). Results: `results/brain/research/audit/`.
+
+## Results (2026-12-16)
+
+Chains: 16 of 16 completed (after the amendment above), no failed decides. Mean daily net over the whole chain
+(2025-01-01..2026-06-30, replay k = 0), EUR/day:
+
+| Fill | bess | carry_A | carry_A2 | carry_A3 | carry_backed | carry_concave | quotes_B | quotes_ctrl |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 493.46 | 515.15 | 515.28 | 515.50 | 515.16 | 514.48 | 500.93 | 506.54 |
+| 2 % | 483.30 | 502.17 | 504.31 | 502.93 | 501.80 | 503.60 | 489.54 | 492.55 |
+
+Operators over the 16 review months (2025-03..2026-06, 487 days), spliced from the policy chains, EUR/day:
+
+| Operator | Fill 0 | vs bess [95 % CI] | 2025-03..12 | 2026 H1 | Fill 2 % |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| always_bess | 522.41 | - | 588.79 | 410.18 | 511.74 |
+| rank28 | 544.58 | +22.17 [+14.94, +29.81] | 623.18 | 411.69 | 531.12 |
+| rank56 | 543.53 | +21.12 [+13.41, +28.69] | 621.29 | 412.09 | 532.95 |
+| accept | 542.07 | +19.66 [+11.54, +27.57] | 623.76 | 403.96 | 527.61 |
+| **carry_first** | **547.43** | **+25.02 [+17.62, +32.79]** | 629.37 | 408.90 | 534.60 |
+| oracle (hindsight) | 551.36 | +28.95 [+21.13, +36.90] | 631.06 | 416.63 | 536.79 |
+| fixed carry_A | 542.71 | +20.30 | 629.37 | 396.22 | 528.89 |
+| fixed carry_concave | 542.90 | +20.49 | 621.78 | 409.54 | 531.71 |
+| fixed quotes_ctrl | 534.86 | +12.45 | 611.49 | 405.31 | 520.19 |
+
+carry_first (carry_A, bess when carry_A's last 28 settled days are below bess's) is the strongest control: it kept
+carry_A to March 2026 and switched to bess from April 2026. The ranking rules and the acceptance rule lose 3-5 EUR/day
+to it: picking by recent results chases noise.
+
+Confirmation (continuous scheduled chains, replayed; oracle - carry_first, paired 7-day block bootstrap):
+
+| Fill | H [95 % CI] | Without best week | 2025-03..12 | 2026 H1 | Splice error oracle / control |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| 0 | **+3.75 [-0.32, +8.84]** | +2.10 | +2.36 | +6.11 | -0.18 / 0.00 |
+| 2 % | +2.94 [-1.32, +8.04] | +1.36 | +1.75 | +4.96 | +0.76 / 0.00 |
+
+By month (fill 0): 2025-03 +7.3, 04 +0.6, 05 0.0, 06 +11.0, 07 +2.4, 08 +2.3, 09 +0.1, 10 0.0, 11 0.0, 12 -0.2,
+2026-01 0.0, 02 +5.2, 03 +16.9, 04 +2.2, 05 +5.3, 06 +6.8.
+
+Reading (per the registered rule):
+- **H = +3.75 >= 2: the LLM-operator line is not stopped.** At most one frozen Qwen development experiment is
+  allowed, registered separately before it runs: >= +1 EUR/day over carry_first, positive without its best month,
+  positive at fill 2 %.
+- The bound is thin. Its 95 % interval includes 0, most of it sits in three months (2025-03, 2025-06, 2026-03 give
+  about 60 % of the total), and the oracle is hindsight. To clear +1 an operator must capture about a quarter of it
+  without losing elsewhere, while every deterministic rule that used recent results did worse than carry_first.
+- The four carry variants are within 1 EUR/day of each other over the whole span; the concave terminal value is the
+  only carry variant near bess in 2026 H1 (409.54 vs 410.18) but gives up about 7.6 EUR/day in 2025.
