@@ -176,3 +176,49 @@ The owner approved the one development experiment the audit allows. Code `script
 - Caveats stated in advance: all 16 months are development data already used in the audit; Haiku 5.5's training
   data run to mid-2026, so it may know the German market of 2025-2026 (the packet hides the year, which reduces but
   does not remove this); Qwen3.5-4B's cutoff is earlier.
+
+### Experiment 7b results (2026-12-16)
+
+All 32 calls answered with a valid policy; the floor never changed a choice. Qwen: about 20 min on the local GPU in
+total (the first launch failed before any call: the server had been started with a relative model path, which the
+pinned-hash check could not open; restarted with the absolute path). Haiku: 0.08 USD in total.
+
+Choices per month (carry_first / hindsight best / qwen / haiku):
+
+| Month | carry_first | oracle | qwen | haiku |
+| :--- | :--- | :--- | :--- | :--- |
+| 2025-03 | carry_A | quotes_ctrl | quotes_ctrl | quotes_ctrl |
+| 2025-04 | carry_A | carry_A3 | quotes_ctrl | carry_A2 |
+| 2025-05 | carry_A | carry_A | carry_A3 | carry_A3 |
+| 2025-06 | carry_A | quotes_ctrl | carry_A | carry_A3 |
+| 2025-07 | carry_A | carry_concave | quotes_ctrl | carry_backed |
+| 2025-08 | carry_A | carry_A3 | carry_A2 | carry_backed |
+| 2025-09 | carry_A | carry_A3 | carry_A3 | carry_backed |
+| 2025-10..2026-01 | carry_A | various carry | carry_A3 | carry_A3 |
+| 2026-02 | carry_A | carry_concave | carry_concave | carry_concave |
+| 2026-03 | carry_A | bess | carry_A2 | carry_A2 |
+| 2026-04 | bess | carry_concave | bess | bess |
+| 2026-05 | bess | quotes_B | carry_concave | carry_concave |
+| 2026-06 | bess | quotes_B | quotes_B | quotes_B |
+
+Continuous scheduled chains, replayed, vs carry_first (547.43 EUR/day at fill 0, the same as in the audit's
+confirmation), 2025-03..2026-06:
+
+| Arm | Fill | Net | vs carry_first [95 % CI] | Without best month | Fill 2 % |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| qwen | 0 | 544.01 | **-3.42 [-8.99, +2.37]** | -4.44 | -3.48 |
+| haiku | 0 | 548.37 | +0.94 [-2.61, +5.42] | +0.21 | +0.71 |
+
+By month, qwen (fill 0): 2025-03 +7.3, 04 -31.7, 05 -7.0, 06 -1.8, 07 -25.9, 08 -6.9, 09 -0.8, 10..2026-01 0.0,
+02 +5.2, 03 +8.4, 04 -5.1, 05 -8.0, 06 +12.1. Haiku is identical to qwen from October 2025 on; it lost only 2.5 in
+April-August 2025 where qwen lost 74.
+
+- **qwen fails all three conditions. Per the registered rule the LLM-operator line stops.** The contribution is the
+  fixed adaptive pipeline (eight-policy family, shadow replay, packet code) with carry_first as its operator; the
+  reserved window stays closed.
+- Qwen's loss comes from two months in which it moved to quotes_ctrl (April and July 2025) after a single strong
+  week, as the 28-day ranking rule did. Haiku read the same packet more carefully (it noted that quotes_ctrl's lead
+  was one week) and roughly matched carry_first, +0.94 [-2.61, +5.42], just below the +1 bar it was not formally
+  held to; it may also know the 2025-2026 market (see caveats).
+- Both models captured the hindsight gains of 2026-02, 2026-03 (choosing carry_A2 over carry_A) and 2026-06, and
+  both lost in 2026-04 and 2026-05.
