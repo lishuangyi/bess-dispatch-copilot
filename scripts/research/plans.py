@@ -175,33 +175,58 @@ def parse(out, bq: dict) -> tuple[dict, dict, bool]:
     return q, v, valid
 
 
-def terminal_of(out) -> tuple[float | None, float | None, bool]:
-    """Optional "terminal": a value of the energy left at 24:00 in EUR/MWh (solver objective only, never cash), one
-    number for stage 1b and stage 2 or {"s1b": x, "s2": y}; clipped to [0, 500]. (s1b, s2, valid); None = off."""
+def _term1(x):
+    """One stage's terminal spec: a number (linear EUR/MWh) or {"cap_mwh": c, "eur_per_mwh": v} (concave: v for each
+    MWh up to c, nothing beyond). -> (spec or None, valid); spec = ("lin", v) or ("cap", c, v)."""
+    if x is None:
+        return None, True
+    if isinstance(x, dict):
+        try:
+            c, v = float(x["cap_mwh"]), float(x["eur_per_mwh"])
+        except (KeyError, TypeError, ValueError):
+            return None, False
+        if not (np.isfinite(c) and np.isfinite(v)):
+            return None, False
+        return ("cap", float(min(10.0, max(0.0, c))), float(min(500.0, max(0.0, v)))), True
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None, False
+    if not np.isfinite(x):
+        return None, False
+    return ("lin", float(min(500.0, max(0.0, x)))), True
+
+
+def terminal_of(out) -> tuple:
+    """Optional "terminal": a value of the energy left at 24:00 (solver objective only, never cash), one spec for
+    stage 1b and stage 2 or {"s1b": x, "s2": y}; a spec is EUR/MWh (linear, clipped to [0, 500]) or
+    {"cap_mwh": c, "eur_per_mwh": v} (concave, see _term1). (s1b, s2, valid); None = off."""
     t = out.get("terminal") if isinstance(out, dict) else None
     if t is None:
         return None, None, True
-    if isinstance(t, dict):
+    if isinstance(t, dict) and ("s1b" in t or "s2" in t):
         a, b = t.get("s1b"), t.get("s2")
     else:
         a = b = t
-    vals, ok = [], True
-    for x in (a, b):
-        if x is None:
-            vals.append(None)
-            continue
-        try:
-            x = float(x)
-        except (TypeError, ValueError):
-            vals.append(None)
-            ok = False
-            continue
-        if not np.isfinite(x):
-            vals.append(None)
-            ok = False
-            continue
-        vals.append(float(min(500.0, max(0.0, x))))
-    return vals[0], vals[1], ok
+    (sa, oka), (sb, okb) = _term1(a), _term1(b)
+    return sa, sb, oka and okb
+
+
+def terminal_value(spec, battery):
+    """A terminal spec -> bess's TerminalValue. Concave: the end energy on a 0.1 MWh grid plus the cap itself."""
+    from bess.milp.model import TerminalValue
+
+    if spec is None:
+        return None
+    if spec[0] == "lin":
+        return TerminalValue(eur_per_mwh=spec[1])
+    _, c, v = spec
+    lo, hi = float(battery.e_min), float(battery.e_upper)
+    grid = set(np.round(np.arange(lo, hi + 1e-9, 0.1), 6).tolist()) | {hi}
+    if lo < c < hi:
+        grid.add(round(c, 6))
+    levels = tuple(sorted(grid))
+    return TerminalValue(levels_mwh=levels, values_eur=tuple(v * min(e, c) for e in levels))
 
 
 def run_chain(job) -> dict:
@@ -218,7 +243,7 @@ def run_chain(job) -> dict:
     from bess.input.fcr import FCRPrices, block_of_steps
     from bess.input.markets import resolve_market
     from bess.input.prices import load_market_data
-    from bess.milp.model import TerminalValue, solve_schedule
+    from bess.milp.model import solve_schedule
     from bess.planning import lag_prices, learned_bids, plan_days
 
     name, candidate, period, out_dir, fill, root = job
@@ -292,8 +317,7 @@ def run_chain(job) -> dict:
         t1b, t2, tok = terminal_of(out)
         valid = valid and tok
         n_invalid += not valid
-        tv1b = None if t1b is None else TerminalValue(eur_per_mwh=t1b)
-        tv2 = None if t2 is None else TerminalValue(eur_per_mwh=t2)
+        tv1b, tv2 = terminal_value(t1b, battery), terminal_value(t2, battery)
         qp, qn = q["POS"], q["NEG"]
 
         r1 = solve_schedule(f, dt_h, battery, markets(vals=(bp, bn)), e_init=e, e_final=None)
