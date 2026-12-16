@@ -198,3 +198,20 @@ of four, the first one identical). Five of six repairs retreated to S1; once Qwe
 the constraint it had named (S3 with at most one cycle). A capacity point with a repair takes about 137 s (three
 calls), inside the 08:30-09:00 window. Criterion (>= 3 of the rejected decisions repaired, checks pass) met: the
 repair call stays on.
+
+## Phase 2 run: the capability table over the full development period (registered 2026-12-16, before the run)
+
+- Period 2025-01-01..2026-06-30 (546 delivery days, one continuous chain per arm, warm-up days run by the rules
+  brain), fill 0, information time 08:30. All of it is development data and is reported as such.
+- Arms: bess (fixed S1), rules brain (carry_first), Qwen (brain/1 with amendment 1's repair call, no memory; memory is
+  phase 3, so this row is also "Qwen without memory"). Haiku is not run now; it is a later comparison on request.
+- Faults, the same days for every arm: a 1 s model deadline at the capacity point on the 10th of each month (only
+  the Qwen arm calls a model), a derate to 0.8 MW at 10:30 on the 20th of each month (18 of each).
+- Robustness: three consecutive non-injected model failures stop the run (server down); a re-run with the same
+  recording resumes, since recorded replies are reused. The final record run is replayed from its recording (check 7).
+- Columns, all from the traces: decision points; decided by the brain (%); repaired; fallbacks by cause; valid model
+  calls (%, a reply that parses and passes the schema, injected timeouts excluded); exception recovery (%, a fault
+  day handled as specified: timeout -> logged fallback and gate met; derate -> veto, no invalid freeze); decisions
+  citing a tool result (%); unsafe actions (must be 0, from check 6); gate completion (%, a reserve submission and a
+  freeze or escalation every day); p95 seconds per decision point; net EUR/day after delivery replay (k = 0) with the
+  paired 7-day block bootstrap CI vs bess and vs the rules brain (2000 draws, seed 0). No pass/fail on P&L.
