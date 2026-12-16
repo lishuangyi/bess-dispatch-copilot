@@ -25,7 +25,7 @@ from copilot.snapshot import (
 )
 from copilot.validator import ValidationResult, validate_plan
 
-CONSTRAINT_KEYS = ("soc_min", "soc_max", "max_cycles_per_day")
+CONSTRAINT_KEYS = ("soc_min", "soc_max", "max_cycles_per_day", "p_max_mw")
 MODEL_ID = "bess-xgb-gate"
 
 
@@ -73,16 +73,21 @@ def to_plan(draft: dict) -> tuple[Plan, SnapshotContent]:
     return plan, content
 
 
-def validate(draft: dict) -> tuple[ValidationResult, str]:
+def validate(draft: dict, limits: dict | None = None) -> tuple[ValidationResult, str]:
+    """Validate a draft against the site battery, tightened by the draft's operating constraint and by `limits`
+    (an asset event such as a derate, {"p_max_mw": 0.6}); tightening only, never loosening."""
     s, bat = _site()
     bat = dict(bat)
+    tight = dict(draft["battery"])
+    for k, v in (limits or {}).items():
+        tight[k] = v if tight.get(k) is None else (max(tight[k], v) if k == "soc_min" else min(tight[k], v))
     for k in CONSTRAINT_KEYS:  # an operating constraint may only tighten the site battery
-        v = draft["battery"].get(k)
+        v = tight.get(k)
         if v is None:
             continue
         if k == "soc_min":
             bat[k] = max(bat[k], v)
-        elif k == "soc_max":
+        elif k in ("soc_max", "p_max_mw"):
             bat[k] = min(bat[k], v)
         elif bat.get(k) is not None:
             bat[k] = min(bat[k], v)

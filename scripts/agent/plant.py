@@ -323,27 +323,29 @@ class Plant:
                 "marginal_pos": [_f(x) for x in mp], "marginal_neg": [_f(x) for x in mn],
                 "pay_eur": _f(4.0 * (np.sum(t["ap"] * c["q"]["POS"]) + np.sum(t["an"] * c["q"]["NEG"])))}
 
-    def plan_da(self, posture: str = "as_planned") -> dict:
+    def plan_da(self, posture: str = "as_planned", p_max_mw: float | None = None) -> dict:
+        """The DA draft with the committed reserves; p_max_mw: an asset derate known before the DA gate."""
         from bess.milp.model import solve_schedule
 
         t, c = self.today, self.today["chosen"]
+        bat = c["bat"] if p_max_mw is None else dataclasses.replace(c["bat"], p_max_mw=min(c["bat"].p_max_mw, p_max_mw))
         t2 = c["t2"]
         if posture == "free_end":
             t2 = None
         elif posture == "concave_end":
             t2, _, _ = plans.terminal_of(self._decide_concave())
-        tv2, xm2 = plans.terminal_value(t2, c["bat"])
+        tv2, xm2 = plans.terminal_value(t2, bat)
         ap_, an_, cp, cn = t["ap"], t["an"], c["cp"], c["cn"]
         r2, relaxed = t["r1"], False  # as run_chain: stage 1's schedule unless stage 2 re-solves
-        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or c["floored"] or t2 is not None:
+        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or c["floored"] or t2 is not None or p_max_mw:
             yf = t["y"] if t["has_fcr"] else None
             bp, bn = t["bq"]["POS"], t["bq"]["NEG"]
             try:
-                r2 = solve_schedule(t["f"], t["dt_h"], c["bat"], self._markets(yf, (ap_, an_), (bp, bn)) + xm2,
+                r2 = solve_schedule(t["f"], t["dt_h"], bat, self._markets(yf, (ap_, an_), (bp, bn)) + xm2,
                                     e_init=self.e, e_final=None, terminal=tv2)
             except RuntimeError:
                 fx = (ap_ * (1 - 1e-6), an_ * (1 - 1e-6))
-                r2 = solve_schedule(t["f"], t["dt_h"], c["bat"], self._markets(yf, fx, (bp, bn)) + xm2,
+                r2 = solve_schedule(t["f"], t["dt_h"], bat, self._markets(yf, fx, (bp, bn)) + xm2,
                                     e_init=self.e, e_final=None, terminal=tv2)
                 relaxed = True
         t["r2"], t["posture"] = r2, posture
@@ -360,7 +362,7 @@ class Plant:
             "afrr_neg_mw": [float(x) for x in an_], "band_h": float(t["band_h"]), "reserves_relaxed": relaxed,
             "planned_da_eur_forecast": float(np.sum(np.asarray(t["f"], float) * (s.p_dis - s.p_ch)) * t["dt_h"]),
             "planned_e_end_mwh": float(s.e[-1]),
-            "battery": dataclasses.asdict(c["bat"]),
+            "battery": dataclasses.asdict(bat),
         }
 
     def _decide_concave(self) -> dict:

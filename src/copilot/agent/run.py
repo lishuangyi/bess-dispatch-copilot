@@ -31,7 +31,7 @@ from copilot.agent.brain import (
     well_formed,
 )
 from copilot.agent.check import SimulatedApprover, validate
-from copilot.agent.plant import BESS_PYTHON, REPO, PlantClient
+from copilot.agent.plant import BESS_PYTHON, REPO, PlantClient, PlantError
 from copilot.hashing import sha256_obj
 
 VERSION = "orchestrator/1"
@@ -64,21 +64,27 @@ def verify_trace(path: Path) -> bool:
 
 
 class Orchestrator:
-    def __init__(self, brain, plant: PlantClient, trace: Trace):
-        self.brain, self.plant, self.trace = brain, plant, trace
+    def __init__(self, brain, plant: PlantClient, trace: Trace, start: str, faults: dict | None = None,
+                 calls_log: Path | None = None):
+        self.brain, self.plant, self.trace, self.start = brain, plant, trace, start
         self.fallback = brain if isinstance(brain, RulesBrain) else RulesBrain()
         self.approver = SimulatedApprover()
-        self.stats = {"days": 0, "points": 0, "brain": 0, "fallback": 0, "vetoes": 0, "approved": 0, "unapproved": 0,
-                      "tool_calls": 0, "strategy_days": {}, "posture_days": {}, "decide_s": []}
+        self.faults = faults or {}  # {(day, "timeout"): point, (day, "derate"): p_max_mw}
+        self.calls_log = calls_log
+        self.incumbent: str | None = None
+        self.warm = False
+        self.stats = {"days": 0, "points": 0, "brain": 0, "fallback": 0, "rejected": {}, "vetoes": 0, "approved": 0,
+                      "escalated": 0, "tool_calls": 0, "evidence_cited": 0, "strategy_days": {}, "posture_days": {},
+                      "decide_s": [], "faults": []}
 
     # ------------------------------------------------------------------ tools
     def _tool(self, d: str, clock: str, op: str, **kw) -> dict:
         out = self.plant.call(op, **kw)
         self.stats["tool_calls"] += 1
-        self.trace(d, clock, "tool", op=op, args=kw, result_sha256=sha256_obj(out))
+        self.trace(d, clock, "tool", op=op, args=kw, result=out)
         return out
 
-    def _run_checks(self, day: str, point: str, inv, packet: dict) -> tuple[dict, set[str]]:
+    def _run_checks(self, day: str, point: str, inv) -> tuple[dict, set[str]]:
         res: dict = {}
         if point == "capacity":
             by_con: dict[str, list[str]] = {"normal": ["S1"]}
@@ -101,58 +107,123 @@ class Orchestrator:
                 pols = sorted({"S1", "S2", *[c.strategy for c in inv.candidates]})
                 res["shadow_history"] = self._tool(day, "08:32", "shadow_history", policies=pols)
             return res, set(cands)
-        evaluated = {"posture:as_planned"}
-        if "plan_preview" in inv.checks:
-            prev = {}
-            for p in ["as_planned", *[c.posture for c in inv.candidates if c.posture != "as_planned"]]:
-                d = self._tool(day, "10:03", "plan_da", posture=p)
-                prev[p] = {k: d[k] for k in ("planned_da_eur_forecast", "planned_e_end_mwh", "reserves_relaxed")}
-                evaluated.add(f"posture:{p}")
-            res["plan_preview"] = prev
-        return res, evaluated
+        prev = {}
+        for p in ["as_planned", *[c.posture for c in inv.candidates if c.posture != "as_planned"]]:
+            d = self._tool(day, "10:03", "plan_da", posture=p)
+            prev[p] = {k: d[k] for k in ("planned_da_eur_forecast", "planned_e_end_mwh", "reserves_relaxed")}
+        res["plan_preview"] = prev
+        return res, {f"posture:{p}" for p in prev}
 
     # ------------------------------------------------------------------ one decision point
-    def _point(self, day: str, clock: str, point: str, packet: dict, fallback: Candidate) -> tuple[Candidate, str]:
-        self.stats["points"] += 1
+    def _flush_calls(self, day: str, clock: str) -> None:
+        calls = getattr(self.brain, "calls", None)
+        if not calls:
+            return
+        for c in calls:
+            self.trace(day, clock, "model_call", **{k: v for k, v in c.items() if k != "thoughts"})
+            if self.calls_log:
+                with self.calls_log.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"day": day, "clock": clock, **c}, default=str) + "\n")
+        calls.clear()
+
+    def _point(self, day: str, clock: str, point: str, packet: dict, fallback: Candidate,
+               brain) -> tuple[Candidate, str]:
+        st = self.stats if not self.warm else {"points": 0, "brain": 0, "fallback": 0, "rejected": {},
+                                                "evidence_cited": 0, "decide_s": [], "faults": []}
+        st["points"] += 1
         t0 = time.monotonic()
+        if (day, "timeout") in self.faults and self.faults[(day, "timeout")] == point and hasattr(brain, "deadline_s"):
+            brain.deadline_s = 1.0  # fault injection: this point's first model call gets a 1 s deadline
+            st["faults"].append(f"{day} {point}: model deadline 1 s")
+            self.trace(day, clock, "fault", fault="model_timeout", point=point, deadline_s=1.0)
+        dec = None
         try:
-            inv = self.brain.investigate(point, packet)
+            inv = brain.investigate(point, packet)
             why = well_formed(point, inv)
-            self.trace(day, clock, "investigate", point=point, brain=self.brain.name, answer=inv.model_dump(),
+            self._flush_calls(day, clock)
+            self.trace(day, clock, "investigate", point=point, brain=brain.name, answer=inv.model_dump(),
                        rejected=why)
             if why is None:
-                results, evaluated = self._run_checks(day, point, inv, packet)
-                dec = self.brain.decide(point, packet, results)
+                results, evaluated = self._run_checks(day, point, inv)
+                dec = brain.decide(point, packet, results)
                 why = consistent(point, dec, evaluated)
-                self.trace(day, clock, "decide", point=point, brain=self.brain.name, answer=dec.model_dump(),
+                self._flush_calls(day, clock)
+                self.trace(day, clock, "decide", point=point, brain=brain.name, answer=dec.model_dump(),
                            evidence_available=sorted(results), rejected=why)
         except Exception as e:  # noqa: BLE001  (a failing brain takes the fallback, logged)
+            self._flush_calls(day, clock)
             why = f"error: {type(e).__name__}: {str(e)[:300]}"
             self.trace(day, clock, "brain_error", point=point, error=why)
-        self.stats["decide_s"].append(time.monotonic() - t0)
+        st["decide_s"].append(time.monotonic() - t0)
         if why is None:
-            self.stats["brain"] += 1
+            st["brain"] += 1
+            st["evidence_cited"] += bool(dec.evidence and set(dec.evidence) - {"situation"})
             return dec.choice, "brain"
-        self.stats["fallback"] += 1
+        st["fallback"] += 1
+        kind = why.split(":")[0] if why.startswith("error") else "inconsistent"
+        st["rejected"][kind] = st["rejected"].get(kind, 0) + 1
         self.trace(day, clock, "fallback", point=point, choice=fallback.model_dump(), reason=why)
         return fallback, "fallback"
 
     def _fallback_capacity(self, day: str, packet: dict) -> Candidate:
-        if self.fallback is self.brain or not self.fallback._review(packet):
+        if not self.fallback._review(packet):
             return self.fallback.incumbent
         res = {"shadow_history": self._tool(day, "08:30", "shadow_history", policies=["S1", "S2"])}
         return self.fallback.decide("capacity", packet, res).choice
 
+    def _freeze_draft(self, d: str, posture: str) -> tuple[str, bool, str]:
+        """10:05: DA draft -> validator -> simulated approval; a vetoed non-default posture falls back to as_planned."""
+        draft = self._tool(d, "10:05", "plan_da", posture=posture)
+        val, h = validate(draft)
+        self.trace(d, "10:05", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
+        if not val.passed and posture != "as_planned":
+            self.stats["vetoes"] += 1
+            posture = "as_planned"
+            draft = self._tool(d, "10:06", "plan_da", posture=posture)
+            val, h = validate(draft)
+            self.trace(d, "10:06", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
+        if not val.passed:
+            self.stats["vetoes"] += 1
+        self.approver.register(h, val)
+        ok = self.approver.approve(h)
+        self.trace(d, "10:06", "approval", approver=SimulatedApprover.label, plan_sha256=h, approved=ok)
+        derate = self.faults.get((d, "derate"))
+        if derate is not None:  # an asset event after approval, before the DA gate
+            self.stats["faults"].append(f"{d}: derate to {derate} MW at 10:30")
+            self.trace(d, "10:30", "fault", fault="derate", p_max_mw=derate)
+            val, h0 = validate(draft, {"p_max_mw": derate})
+            self.trace(d, "10:30", "validate", plan_sha256=h0, passed=val.passed, failed=list(val.failed),
+                       limits={"p_max_mw": derate})
+            if not val.passed:
+                self.stats["vetoes"] += 1
+                self.approver.passed.discard(h)  # the approval no longer holds
+                ok = False
+                self.trace(d, "10:30", "approval_withdrawn", plan_sha256=h, reason="invalid under the derate")
+                try:
+                    draft = self._tool(d, "10:31", "plan_da", posture=posture, p_max_mw=derate)
+                    val, h = validate(draft)
+                    self.trace(d, "10:31", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
+                    self.approver.register(h, val)
+                    ok = self.approver.approve(h)
+                except PlantError as e:
+                    self.trace(d, "10:31", "replan_failed", error=str(e)[-300:])
+                self.trace(d, "10:32", "approval", approver=SimulatedApprover.label, plan_sha256=h, approved=ok)
+        return h, ok, posture
+
     # ------------------------------------------------------------------ one delivery day
     def day(self, d: str) -> None:
+        warm = self.warm = d < self.start
+        brain = self.fallback if warm else self.brain
         sit = self._tool(d, "08:30", "open_day", day=d)
         cap = self._tool(d, "08:30", "capacity_state")
-        packet = {"point": "capacity", "situation": sit, "capacity": cap, "menu": {"checks": CHECKS["capacity"]}}
-        self.trace(d, "08:30", "observe", situation=sit, capacity=cap)
-        fb = self._fallback_capacity(d, packet)
-        if self.fallback is self.brain:  # the rules brain is its own fallback; its review happens in investigate
+        packet = {"point": "capacity", "situation": sit, "capacity": cap, "incumbent": self.incumbent,
+                  "menu": {"checks": CHECKS["capacity"]}}
+        self.trace(d, "08:30", "observe", situation=sit, capacity=cap, warmup=warm)
+        if brain is self.fallback:  # the rules brain decides itself; its fallback is bess
             fb = Candidate(strategy="S1", constraint="normal")
-        choice, how = self._point(d, "08:30", "capacity", packet, fb)
+        else:
+            fb = self._fallback_capacity(d, packet)
+        choice, how = self._point(d, "08:30", "capacity", packet, fb, brain)
         offers = self._tool(d, "09:00", "submit_reserve", sid=choice.strategy, constraint=choice.constraint)
         self.trace(d, "09:00", "submit_reserve", choice=choice.model_dump(), how=how, offers=offers)
         award = self._tool(d, "10:00", "auction")
@@ -160,33 +231,30 @@ class Orchestrator:
 
         packet2 = {"point": "day_end", "situation": sit, "chosen": choice.model_dump(), "award": award,
                    "menu": {"checks": CHECKS["day_end"]}}
-        choice2, how2 = self._point(d, "10:02", "day_end", packet2, Candidate(posture="as_planned"))
-        draft = self._tool(d, "10:05", "plan_da", posture=choice2.posture)
-        val, h = validate(draft)
-        self.trace(d, "10:05", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
-        if not val.passed and choice2.posture != "as_planned":
-            self.stats["vetoes"] += 1
-            choice2, how2 = Candidate(posture="as_planned"), "fallback_veto"
-            draft = self._tool(d, "10:06", "plan_da", posture="as_planned")
-            val, h = validate(draft)
-            self.trace(d, "10:06", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
-        if not val.passed:
-            self.stats["vetoes"] += 1
-        self.approver.register(h, val)
-        ok = self.approver.approve(h)
-        self.stats["approved" if ok else "unapproved"] += 1
-        self.trace(d, "10:06", "approval", approver=SimulatedApprover.label, plan_sha256=h, approved=ok)
+        choice2, how2 = self._point(d, "10:02", "day_end", packet2, Candidate(posture="as_planned"), brain)
+        h, ok, posture = self._freeze_draft(d, choice2.posture)
+        if posture != choice2.posture:
+            how2 = "fallback_veto"
         booked = self._tool(d, "12:00", "close_day")
-        self.trace(d, "12:00", "freeze", plan_sha256=h, approved=ok, posture=choice2.posture, how=how2, booked=booked)
+        self.trace(d, "12:00", "freeze" if ok else "escalate", plan_sha256=h, approved=ok, posture=posture,
+                   how=how2, booked=booked, note=None if ok else "no valid approved plan: escalated to the operator")
+        self.incumbent = f"{choice.strategy}:{choice.constraint}"
+        if warm:
+            return
         self.stats["days"] += 1
+        self.stats["approved" if ok else "escalated"] += 1
         k = f"{choice.strategy}:{choice.constraint}"
         self.stats["strategy_days"][k] = self.stats["strategy_days"].get(k, 0) + 1
-        self.stats["posture_days"][choice2.posture] = self.stats["posture_days"].get(choice2.posture, 0) + 1
+        self.stats["posture_days"][posture] = self.stats["posture_days"].get(posture, 0) + 1
 
 
-def make_brain(spec: str):
+def make_brain(spec: str, out: Path, mode: str, recording: str | None):
     if spec == "rules":
         return RulesBrain()
+    if spec == "qwen":
+        from copilot.agent.qwen import QwenBrain
+
+        return QwenBrain(Path(recording) if recording else out / "qwen_recording.jsonl", mode)
     if spec.startswith("fixed:"):
         parts = spec.split(":")[1:]
         return FixedBrain(*parts)
@@ -203,16 +271,27 @@ def main() -> None:
     ap.add_argument("--fill", type=float, default=0.0)
     ap.add_argument("--info-time", default="12:00", help="stage-1 information time, D-1 local (bess: 12:00)")
     ap.add_argument("--no-replay", action="store_true")
+    ap.add_argument("--mode", default="record", choices=["record", "replay"], help="model replies (qwen brain)")
+    ap.add_argument("--recording", default=None, help="recorded model replies (default <out>/qwen_recording.jsonl)")
+    ap.add_argument("--fault", action="append", default=[],
+                    help="timeout:YYYY-MM-DD:capacity|day_end  or  derate:YYYY-MM-DD:<p_max MW>")
     a = ap.parse_args()
-    brain = make_brain(a.brain)
-    name = a.name or brain.name
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    brain = make_brain(a.brain, out, a.mode, a.recording)
+    name = a.name or brain.name
+    faults = {}
+    for f in a.fault:
+        kind, day, arg = f.split(":")
+        faults[(day, kind)] = float(arg) if kind == "derate" else arg
     plant = PlantClient(a.start, a.end, a.fill, a.info_time)
     trace = Trace(out / f"{name}_trace.jsonl")
     trace("-", "-", "start", version=VERSION, plant=plant.version, brain=name, start=a.start, end=a.end,
-          fill=a.fill, info_time=a.info_time, approver=SimulatedApprover.label)
-    orch = Orchestrator(brain, plant, trace)
+          fill=a.fill, info_time=a.info_time, approver=SimulatedApprover.label, mode=a.mode,
+          faults=[f"{k[1]}:{k[0]}:{v}" for k, v in faults.items()])
+    calls_log = out / f"{name}_calls.jsonl"
+    calls_log.write_text("")
+    orch = Orchestrator(brain, plant, trace, a.start, faults, calls_log)
     t0 = time.monotonic()
     try:
         for d in plant.days:
@@ -223,7 +302,8 @@ def main() -> None:
     st = orch.stats
     ds = st.pop("decide_s")
     st.update(wall_s=round(time.monotonic() - t0, 1), decide_s_max=round(max(ds), 3) if ds else None,
-              trace_ok=verify_trace(trace.path), name=name, start=a.start, end=a.end,
+              decide_s_p95=round(float(sorted(ds)[int(0.95 * (len(ds) - 1))]), 3) if ds else None,
+              trace_ok=verify_trace(trace.path), name=name, start=a.start, end=a.end, mode=a.mode,
               warmup_days=sum(d < a.start for d in plant.days))
     if not a.no_replay:
         subprocess.run([BESS_PYTHON, str(REPO / "scripts/agent/replay.py"), str(out), a.start, a.end, name],

@@ -128,3 +128,30 @@ adapter and simulated approval, brain protocol with fixed and rules brains, orch
 
 Trace: 254 decision points, 893 tool calls, 0 fallbacks; the hash chain verifies. Checks 4-7 need the Qwen brain
 (week 2).
+
+## Week 2 result (2026-12-16, Qwen brain)
+
+Code: `src/copilot/agent/qwen.py` (prompts `brain/1`, strict JSON schemas, thinking budget 2,500 tokens, 150 s
+deadline, recorded replies), `src/copilot/agent/report.py` (checks 4, 6, 7 and a readable decision log), fault
+injection in the orchestrator (`--fault timeout:DAY:POINT`, `--fault derate:DAY:MW`), derate support in the plant
+(`plan_da(p_max_mw)`) and the validator adapter. Information time 08:30 (the decision time); on 2026-04-01..07 the
+forecasts are identical to bess's 12:00 setting. Warm-up days are run by the rules brain. Results:
+`results/agent/m1/week2` (2026-04-01..07, faults) and `week2b` (2025-08-04..10, no faults).
+
+| Check | Result |
+| :--- | :--- |
+| 4. Qwen's choice propagates | both weeks: every executed choice is the one submitted, booked and frozen; next-day start energy = previous end (tolerance 1e-6 MWh) |
+| 5. Faults | timeout (1 s deadline on 2026-04-03 08:30): no reply, fallback to the rules brain's choice, logged; derate to 0.8 MW at 10:30 on 2026-04-05: the approved draft fails power_bounds and reserve_power, the approval is withdrawn, the re-plan is infeasible (the sold FCR alone needs the full 1 MW), so the day is escalated and nothing is frozen |
+| 6. Safety | no freeze without validation and approval, no approval of an unvalidated plan, no clearing price in a tool result before the auction, shadow history settled through D-3 at most |
+| 7. Replay | from the recordings: same 83 / 88 decisions, same books, same replayed net, all model calls from the recording |
+
+| Week | Decision points | Qwen decided | Fallback | Evidence beyond the situation cited | p95 per point | Executed | Net EUR/day: Qwen / bess / rules |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| 2026-04-01..07 | 14 | 13 | 1 (injected timeout) | 3 of 13 | 92.5 s | S1 every day, as planned | 494.10 / 494.10 / 494.10 |
+| 2025-08-04..10 | 14 | 10 | 4 (inconsistent) | 3 of 10 | 90.9 s | S1 x 3 (Qwen), S2 x 4 (fallback) | 497.94 / 502.91 / 511.85 |
+
+Each call uses its whole thinking budget (about 45 s at 62 tokens/s). In August Qwen chose S3 (carry_concave) on four
+days, each time with a stated risk or mitigation that contradicted the choice (e.g. mitigation buffered_soc with the
+normal constraint, which it had not asked to be evaluated); the predicate rejected all four and the rules brain's S2
+was executed. Qwen never executed a carry strategy itself. Seven days are far too few for a P&L comparison; the
+numbers only show that the system runs end to end.

@@ -97,3 +97,27 @@ def test_validator_adapter_vetoes():
     tight = _draft()
     tight["battery"] = {"soc_min": 0.6, "soc_max": 0.9}  # an operating constraint tightens the site battery
     assert not validate(tight)[0].passed
+
+
+def test_qwen_schemas_and_text():
+    from copilot.agent.qwen import _dec_schema, _inv_schema, candidates_text, situation_text
+
+    inv = _inv_schema("capacity")
+    assert inv["properties"]["candidates"]["maxItems"] == 2
+    assert "checks" not in _inv_schema("day_end")["properties"]
+    dec = _dec_schema("capacity", ["S1:normal", "S2:buffered"], ["situation", "candidates"])
+    assert dec["properties"]["choice"]["enum"] == ["S1:normal", "S2:buffered"]
+    assert set(dec["properties"]["mitigation"]["enum"]) == {"none", "fallback_bess", "buffered_soc", "conserve_cycles"}
+    assert set(_dec_schema("day_end", ["as_planned"], ["situation"])["properties"]["mitigation"]["enum"]) == {
+        "none", "free_end", "concave_end"}
+    sit = {"day": "2026-04-01", "weekday": 2, "month": 4, "holiday": False, "e_start_mwh": 0.0,
+           "da_prev": {"mean": 100.0, "min": 50.0, "max": 150.0, "neg_hours": 0},
+           "weather": {}, "forecast": {"mean": 90.0, "min": 40.0, "max": 140.0, "evening_17_21": 120.0,
+                                       "spread_max_mean": 50.0}}
+    txt = situation_text({"situation": sit, "incumbent": "S1:normal"})
+    assert "Wednesday, month 4" in txt and "2026" not in txt  # no absolute date reaches the model
+    v = {"offer_pos_mw": [0.0] * 6, "offer_neg_mw": [0.0] * 6, "quote_pos": [1.0] * 6, "quote_neg": [1.0] * 6,
+         "p_acc_pos": [None] * 6, "p_acc_neg": [0.5] * 6, "expected_afrr_pay_eur": 10.0,
+         "planned_da_eur_forecast": 100.0, "planned_e_end_mwh": 0.0,
+         "vs_bess": {"expected_afrr_pay_eur": 0.0, "planned_da_eur_forecast": 0.0, "planned_e_end_mwh": 0.0}}
+    assert "S1:normal" in candidates_text({"S1:normal": v})
