@@ -210,8 +210,8 @@ confirmation), 2025-03..2026-06:
 | haiku | 0 | 548.37 | +0.94 [-2.61, +5.42] | +0.21 | +0.71 |
 
 By month, qwen (fill 0): 2025-03 +7.3, 04 -31.7, 05 -7.0, 06 -1.8, 07 -25.9, 08 -6.9, 09 -0.8, 10..2026-01 0.0,
-02 +5.2, 03 +8.4, 04 -5.1, 05 -8.0, 06 +12.1. Haiku is identical to qwen from October 2025 on; it lost only 2.5 in
-April-August 2025 where qwen lost 74.
+02 +5.2, 03 +8.4, 04 -5.1, 05 -8.0, 06 +12.1. Haiku is identical to qwen from October 2025 on; in April-August 2025
+its monthly differences were between -2.5 and +0.6 EUR/day, where qwen's were -31.7 (April) and -25.9 (July).
 
 - **qwen fails all three conditions. Per the registered rule the LLM-operator line stops.** The contribution is the
   fixed adaptive pipeline (eight-policy family, shadow replay, packet code) with carry_first as its operator; the
