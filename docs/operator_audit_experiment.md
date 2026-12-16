@@ -144,3 +144,35 @@ Reading (per the registered rule):
   without losing elsewhere, while every deterministic rule that used recent results did worse than carry_first.
 - The four carry variants are within 1 EUR/day of each other over the whole span; the concave terminal value is the
   only carry variant near bess in 2026 H1 (409.54 vs 410.18) but gives up about 7.6 EUR/day in 2025.
+
+## Experiment 7b: the frozen LLM operator (registered 2026-12-16, after the audit, before any model call)
+
+The owner approved the one development experiment the audit allows. Code `scripts/research/operator_llm.py`
+(prompt `operator/1`), results `results/brain/research/operator/`.
+
+- **Arms.** `qwen` (main): Qwen3.5-4B on the pinned llama-server (`qwen_ls`, build b1-1579b02, one slot, seed 0,
+  temperature 0, `--reasoning auto`, context 12,288), thinking capped at 4,000 tokens, strict JSON schema, replies
+  recorded. `haiku` (comparison only): Claude Haiku 5.5, effort xhigh, headless `claude -p` with no tools, no settings,
+  no MCP, the same system prompt, packet and JSON schema, replies recorded. Control: carry_first (the audit's strongest
+  deterministic operator).
+- **Reviews.** The 16 monthly reviews of the audit (2025-03..2026-06), sequential (the packet names the operator's
+  current policy and how long it has run). January-February 2025 are bess.
+- **Packet (fixed code, settled data only, days <= D0 - 3).** Per policy, from its own shadow chain (the audit's
+  fill-0 and fill-2 % replays): L28 and P28 net, both vs bess, L28 vs bess at fill 2 %, four weekly differences vs
+  bess, L28 differences to bess by market (DA, aFRR capacity, aFRR energy, FCR, recovery cost), energy at midnight,
+  unbacked NEG energy. Market indicators for L28, P28 and the same 28 days a year earlier: DA mean, DA max - mean,
+  aFRR POS clearing price at 20-24 h, 0-4 h and 4-20 h, NEG at 20-24 h and 0-4 h. The system prompt describes the
+  eight policies' mechanisms. Only the month of the year is shown, no year or date.
+- **Answer.** `{assessment, policy}`. Floor: a policy whose L28 net is below bess's is replaced by bess. An invalid or
+  failed reply takes carry_first's choice for that month (counted).
+- **Scoring.** Each arm's schedule as one continuous scheduled chain (2025-01-01..2026-06-30), fill 0 and 2 %,
+  replayed with the audit's settings, paired against carry_first's continuous chain over 2025-03..2026-06.
+- **Pass (qwen only), all three:** mean >= +1 EUR/day over carry_first at fill 0; positive without its best month;
+  positive at fill 2 %. Reported besides: 95 % CI (7-day block bootstrap), per month, choices, floor hits, invalid
+  replies, Haiku's result under the same criteria (no claim attached to it).
+- **If qwen fails,** the LLM-operator line stops: the contribution is the fixed adaptive pipeline with carry_first as
+  its operator; the reserved window stays closed. **If it passes,** the next step (a frozen system on the reserved
+  window) needs the owner's decision; nothing is opened automatically.
+- Caveats stated in advance: all 16 months are development data already used in the audit; Haiku 5.5's training
+  data run to mid-2026, so it may know the German market of 2025-2026 (the packet hides the year, which reduces but
+  does not remove this); Qwen3.5-4B's cutoff is earlier.
