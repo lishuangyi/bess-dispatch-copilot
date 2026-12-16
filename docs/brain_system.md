@@ -112,3 +112,19 @@ Acceptance checks (all must hold):
 5. An injected derate invalidates the affected draft; a simulated model timeout triggers the fallback.
 6. No invalid freeze, no approval of an unvalidated draft, no future data in any tool result.
 7. Replaying the recorded replies reproduces decisions and ledger exactly.
+
+## Week 1 result (2026-12-16, CPU only)
+
+Code: `scripts/agent/plant.py` (the plant, bess's interpreter), `scripts/agent/parity.py` (check 1),
+`scripts/agent/replay.py` (delivery replay and ledger of plant plans), `src/copilot/agent/` (plant client, validator
+adapter and simulated approval, brain protocol with fixed and rules brains, orchestrator with the hash-chained trace),
+`tests/test_agent.py`. Run: `.venv/bin/python -m copilot.agent.run --start A --end B --brain rules --out DIR`.
+
+| Check | Result |
+| :--- | :--- |
+| 1. Fixed strategies reproduce the chains (January 2025) | bess, carry_A, carry_concave, quotes_B: 31 days each, max difference of DA, FCR, aFRR EUR and end energy 0 |
+| 2. Rules brain reproduces carry_first (2025-01..04, through the orchestrator) | 120 days: daily books and all 11,516 quarter-hour plan rows identical (bess in January-February, carry_A from the 2025-03-01 review); replayed net identical on 119 days, the last day differs (+114 EUR) only because the reference chain continues past the window (end-of-window mark) |
+| 3. Validator on every executed draft | 127 of 127 drafts (incl. 7 warm-up days) passed and were approved by the simulated approver; a unit test shows the adapter vetoes a draft beyond P_max and one outside a tightened SoC band, and the approver refuses it |
+
+Trace: 254 decision points, 893 tool calls, 0 fallbacks; the hash chain verifies. Checks 4-7 need the Qwen brain
+(week 2).
