@@ -195,14 +195,114 @@ def write_log(out: Path, name: str) -> Path:
     return f
 
 
+def boot(x, seed: int = 0, draws: int = 2000) -> tuple[float, float, float]:
+    """Mean and 95 % CI, paired 7-day block bootstrap."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    wk = np.arange(len(x)) // 7
+    w = int(wk.max()) + 1
+    groups = [x[wk == i] for i in range(w)]
+    bs = [np.concatenate([groups[i] for i in rng.integers(0, w, w)]).mean() for _ in range(draws)]
+    return float(x.mean()), float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))
+
+
+def capability(out: Path, name: str) -> dict:
+    """One row of the capability table (docs/brain_system.md, phase 2 run) from a finished run's trace."""
+    tr = load(out, name)
+    head = tr[0]["payload"]
+    start = head["start"]
+    faults = {}
+    for f in head.get("faults", []):
+        kind, day, arg = f.split(":")
+        faults[(day, kind)] = arg
+    days = sorted({r["day"] for r in tr if r["day"] != "-" and r["day"] >= start})
+    by_day: dict[str, list] = {d: [] for d in days}
+    for r in tr:
+        if r["day"] in by_day:
+            by_day[r["day"]].append(r)
+    points = 2 * len(days)
+    fb = {}
+    calls = errs = 0
+    repairs = repaired = executed = cited = 0
+    gate = 0
+    rec_ok = rec_n = 0
+    for d, rs in by_day.items():
+        kinds = [r["kind"] for r in rs]
+        gate += "submit_reserve" in kinds and ("freeze" in kinds or "escalate" in kinds)
+        for r in rs:
+            p = r["payload"]
+            if r["kind"] == "fallback":
+                why = p["reason"]
+                inj = (d, "timeout") in faults and p["point"] == faults[(d, "timeout")]
+                key = "injected timeout" if inj and why.startswith("error") else (
+                    "inconsistent" if not why.startswith("error") else
+                    "model failure" if "ModelError" in why else "invalid reply")
+                fb[key] = fb.get(key, 0) + 1
+            elif r["kind"] == "model_call":
+                inj = (d, "timeout") in faults and p["tag"].startswith(faults[(d, "timeout")])
+                if not inj:
+                    calls += 1
+                    errs += bool(p.get("error"))
+            elif r["kind"] == "brain_error" and "ModelError" not in p["error"]:
+                errs += 1
+            elif r["kind"] == "repair":
+                repairs += 1
+                repaired += p["rejected"] is None
+            if r["kind"] in ("decide", "repair") and p["rejected"] is None:
+                executed += 1
+                cited += bool(set(p["answer"]["evidence"]) - {"situation"})
+        if (d, "timeout") in faults and calls:  # only meaningful for a model brain
+            rec_n += 1
+            rec_ok += any(r["kind"] == "fallback" for r in rs) and "submit_reserve" in kinds
+        if (d, "derate") in faults:
+            rec_n += 1
+            vetoed = any(r["kind"] == "validate" and r["payload"].get("limits") for r in rs)
+            rec_ok += vetoed and ("escalate" in kinds or "freeze" in kinds)
+    safety = check_safety(tr)
+    summ = json.loads((out / f"{name}_summary.json").read_text()) if (out / f"{name}_summary.json").exists() else {}
+    n_fb = sum(fb.values())
+    return {
+        "arm": name, "days": len(days), "points": points, "brain_pct": 100 * (points - n_fb) / points,
+        "fallbacks": fb, "repairs": repairs, "repaired": repaired,
+        "valid_calls_pct": None if not calls else 100 * (calls - errs) / calls, "model_calls": calls,
+        "recovery_pct": None if not rec_n else 100 * rec_ok / rec_n, "fault_days": rec_n,
+        "cited_pct": None if not executed else 100 * cited / executed, "unsafe": len(safety["issues"]),
+        "gate_pct": 100 * gate / len(days), "p95_s": summ.get("decide_s_p95"),
+        "strategy_days": summ.get("strategy_days"), "posture_days": summ.get("posture_days"),
+    }
+
+
+def table(arms: list[tuple[str, Path]], out: Path) -> None:
+    import numpy as np
+    import polars as pl
+
+    rows = [capability(d, n) for n, d in arms]
+    net = {n: pl.read_parquet(d / "net.parquet").filter(pl.col("policy") == n).sort("day") for n, d in arms}
+    for r in rows:
+        x = net[r["arm"]]["net"].to_numpy()
+        r["net"] = float(x.mean())
+        for ref in ("bess", "rules"):
+            if ref in net and ref != r["arm"]:
+                y = net[ref]["net"].to_numpy()
+                assert np.array_equal(net[ref]["day"].to_numpy(), net[r["arm"]]["day"].to_numpy())
+                r[f"vs_{ref}"] = boot(x - y)
+    (out / "capability.json").write_text(json.dumps(rows, indent=1))
+    print(json.dumps(rows, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["verify", "log"])
+    ap.add_argument("cmd", choices=["verify", "log", "table"])
     ap.add_argument("dir")
-    ap.add_argument("name")
+    ap.add_argument("name", nargs="+", help="verify/log: the run name; table: name=dir ...")
     ap.add_argument("--replay-of", default=None, help="the recorded run this run replays (check 7)")
     a = ap.parse_args()
     out = Path(a.dir)
+    if a.cmd == "table":
+        table([(x.split("=")[0], Path(x.split("=")[1])) for x in a.name], out)
+        return
+    a.name = a.name[0]
     if a.cmd == "log":
         print(write_log(out, a.name))
         return

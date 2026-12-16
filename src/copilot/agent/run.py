@@ -74,6 +74,7 @@ class Orchestrator:
         self.incumbent: str | None = None
         self.warm = False
         self.repair = True  # amendment 1
+        self.model_failures = 0  # consecutive non-injected model failures; 3 stop the run (phase 2)
         self.stats = {"days": 0, "points": 0, "brain": 0, "fallback": 0, "rejected": {}, "vetoes": 0, "approved": 0,
                       "escalated": 0, "tool_calls": 0, "evidence_cited": 0, "strategy_days": {}, "posture_days": {},
                       "decide_s": [], "faults": []}
@@ -165,6 +166,7 @@ class Orchestrator:
             st["faults"].append(f"{day} {point}: model deadline 1 s")
             self.trace(day, clock, "fault", fault="model_timeout", point=point, deadline_s=1.0)
         dec = None
+        injected = (day, "timeout") in self.faults and self.faults[(day, "timeout")] == point
         try:
             inv = brain.investigate(point, packet)
             why = well_formed(point, inv)
@@ -184,7 +186,14 @@ class Orchestrator:
             self._flush_calls(day, clock)
             why = f"error: {type(e).__name__}: {str(e)[-300:]}"
             self.trace(day, clock, "brain_error", point=point, error=why)
+            if type(e).__name__ == "ModelError" and not injected:
+                self.model_failures += 1
+                if self.model_failures >= 3:
+                    raise SystemExit(f"{day} {point}: three consecutive model failures; restart the model server "
+                                     "and re-run with the same recording to resume") from e
         st["decide_s"].append(time.monotonic() - t0)
+        if dec is not None and not why:
+            self.model_failures = 0
         if why is None:
             st["brain"] += 1
             st["evidence_cited"] += bool(dec.evidence and set(dec.evidence) - {"situation"})
