@@ -155,3 +155,26 @@ days, each time with a stated risk or mitigation that contradicted the choice (e
 normal constraint, which it had not asked to be evaluated); the predicate rejected all four and the rules brain's S2
 was executed. Qwen never executed a carry strategy itself. Seven days are far too few for a P&L comparison; the
 numbers only show that the system runs end to end.
+
+## Amendment 1: one repair call on an inconsistent decision (registered 2026-12-16, before any code or run)
+
+Motivation: in week 2 (2025-08-04..10) four of ten Qwen capacity decisions were rejected by the consistency
+predicate (a stated risk without mitigation, or a mitigation that does not match the chosen constraint) and the rules
+brain's choice was executed instead.
+
+Procedure (decision points of both kinds; the rules and fixed brains never need it):
+1. When `consistent()` rejects a decide answer, and only then (not on errors, timeouts or unparsable replies), the
+   orchestrator allows exactly one repair call before the fallback.
+2. If the rejected answer names `buffered_soc` or `conserve_cycles` and that constraint variant of the chosen
+   strategy was not evaluated, the orchestrator evaluates it first (one `candidates` tool call) and adds it to the
+   options.
+3. The repair call repeats the decide request with the rejected answer, the predicate's reason, the rules in plain
+   words and the (possibly extended) option list, and asks for a new answer in the same schema. Prompt version of the
+   repair call `brain/1+repair/1`; investigate and decide requests stay `brain/1`, so recorded replies are reused.
+4. The new answer goes through the same predicate. Consistent: executed (counted as "repaired"). Otherwise: the
+   fallback, as before. No second repair. Deadline: the repair call has the same 150 s limit.
+
+Test: re-run 2025-08-04..10 in record mode starting from week 2's recording (the first answers are identical by
+construction), then replay; re-run 2026-04-01..07 (with its faults) to confirm nothing changes where nothing was
+rejected. Adopted if at least 3 of the 4 rejected August decisions are repaired and checks 4, 6 and 7 still pass on
+both weeks; otherwise the plain fallback stays. Net EUR is reported, not judged.
