@@ -23,6 +23,7 @@ from copilot.agent.brain import (
 )
 
 PROMPT_VERSION = "brain/1"
+REPAIR_VERSION = "brain/1+repair/1"  # amendment 1: one repair call after a rejected decision
 THINK_TOKENS = 2500
 MAX_TOKENS = 4000
 DEADLINE_S = 150.0
@@ -121,6 +122,9 @@ def situation_text(p: dict) -> str:
 def candidates_text(cands: dict) -> str:
     out = ["Evaluated options (differences to S1:normal in brackets):"]
     for k, v in cands.items():
+        if not v.get("feasible", True):
+            out.append(f"- {k}: not feasible today (the planner finds no schedule under this constraint)")
+            continue
         d = v["vs_bess"]
         out += [
             f"- {k}: offers POS {_row(v['offer_pos_mw'], 2)} | NEG {_row(v['offer_neg_mw'], 2)} MW; "
@@ -209,7 +213,7 @@ class QwenBrain:
         self.calls: list[dict] = []
         self.deadline_s = DEADLINE_S  # the orchestrator may shorten one call (fault injection)
 
-    def _ask(self, system: str, user: str, schema: dict, tag: str) -> dict:
+    def _ask(self, system: str, user: str, schema: dict, tag: str, prompt: str = PROMPT_VERSION) -> dict:
         from copilot.brain.bidding import BUDGET_MESSAGE
         from copilot.classifiers import ModelError, _chat_body
 
@@ -219,12 +223,12 @@ class QwenBrain:
         body["reasoning_budget_message"] = BUDGET_MESSAGE
         self.client.m = self.m.model_copy(update={"timeout_s": self.deadline_s})
         try:
-            row, key, recorded = self.client.call("/v1/chat/completions", body, PROMPT_VERSION)
+            row, key, recorded = self.client.call("/v1/chat/completions", body, prompt)
         except ModelError:  # replay: a call that failed when recorded has no reply; log it as the record run did
             from copilot.hashing import sha256_obj
 
             row, recorded = None, True
-            key = sha256_obj({"prompt": PROMPT_VERSION, "model": self.m.name, "digest": self.m.digest,
+            key = sha256_obj({"prompt": prompt, "model": self.m.name, "digest": self.m.digest,
                               "path": "/v1/chat/completions", "body": body})
         finally:
             self.client.m, self.deadline_s = self.m, DEADLINE_S
@@ -247,13 +251,13 @@ class QwenBrain:
         a = self._ask(END_INVESTIGATE, user, _inv_schema(point), "day_end_investigate")
         return Investigation(concern=a["concern"], candidates=tuple(Candidate(posture=p) for p in a["candidates"]))
 
-    def decide(self, point: str, packet: dict, results: dict) -> Decision:
+    def _decide_request(self, point: str, packet: dict, results: dict) -> tuple[str, str, dict]:
         if point == "capacity":
             cands = results["candidates"]
             user = situation_text(packet) + "\n\n" + candidates_text(cands)
             if "shadow_history" in results:
                 user += "\n\n" + shadow_text(results["shadow_history"])
-            evaluated = list(cands)
+            evaluated = [k for k, v in cands.items() if v.get("feasible", True)]
             sys_ = CAP_DECIDE
         else:
             pv = results["plan_preview"]
@@ -261,7 +265,10 @@ class QwenBrain:
             evaluated = list(pv)
             sys_ = END_DECIDE
         evidence = ["situation", *[k for k in ("candidates", "shadow_history", "plan_preview") if k in results]]
-        a = self._ask(sys_, user, _dec_schema(point, evaluated, evidence), f"{point}_decide")
+        return sys_, user, _dec_schema(point, evaluated, evidence)
+
+    @staticmethod
+    def _decision(point: str, a: dict) -> Decision:
         if point == "capacity":
             s, c = a["choice"].split(":")
             choice = Candidate(strategy=s, constraint=c)
@@ -269,3 +276,29 @@ class QwenBrain:
             choice = Candidate(posture=a["choice"])
         return Decision(choice=choice, evidence=tuple(dict.fromkeys(a["evidence"])), risk=a["risk"],
                         mitigation=a["mitigation"], reason=a["reason"])
+
+    def decide(self, point: str, packet: dict, results: dict) -> Decision:
+        sys_, user, schema = self._decide_request(point, packet, results)
+        return self._decision(point, self._ask(sys_, user, schema, f"{point}_decide"))
+
+    def repair(self, point: str, packet: dict, results: dict, rejected: Decision, why: str) -> Decision:
+        """Amendment 1: one more decide call that sees its rejected answer and the reason."""
+        sys_, user, schema = self._decide_request(point, packet, results)
+        c = rejected.choice
+        prev = {"choice": f"{c.strategy}:{c.constraint}" if c.strategy else c.posture, "risk": rejected.risk,
+                "mitigation": rejected.mitigation}
+        user += (
+            f"\n\nYour previous answer {json.dumps(prev)} was rejected: {why}.\n" + REPAIR_RULES[point]
+            + "\nThe options listed above are all evaluated now. Answer again, consistently."
+        )
+        return self._decision(point, self._ask(sys_, user, schema, f"{point}_repair", REPAIR_VERSION))
+
+
+REPAIR_RULES = {
+    "capacity": "Rules: a mitigation must be part of the choice itself: buffered_soc only with the constraint "
+    "buffered, conserve_cycles only with the constraint conserve, fallback_bess only with S1. If the risk is "
+    "evening_spread, concentrated_gain or thin_evidence and the strategy is a carry strategy (S2, S3, S4, S6), the "
+    "mitigation must not be none. Either choose an option that really contains the mitigation, or choose S1, or "
+    "name a risk that your choice does not need to mitigate.",
+    "day_end": "Rules: the mitigation free_end or concave_end is only allowed with that same posture.",
+}

@@ -121,3 +121,49 @@ def test_qwen_schemas_and_text():
          "planned_da_eur_forecast": 100.0, "planned_e_end_mwh": 0.0,
          "vs_bess": {"expected_afrr_pay_eur": 0.0, "planned_da_eur_forecast": 0.0, "planned_e_end_mwh": 0.0}}
     assert "S1:normal" in candidates_text({"S1:normal": v})
+
+
+class _FakePlant:
+    def __init__(self):
+        self.ops = []
+
+    def call(self, op, **kw):
+        self.ops.append((op, kw))
+        v = {"expected_afrr_pay_eur": 1.0, "planned_da_eur_forecast": 1.0, "planned_e_end_mwh": 0.0}
+        return {sid: dict(v) for sid in kw["ids"]}
+
+
+class _FakeBrain:
+    name = "fake"
+
+    def __init__(self, fix: bool):
+        self.fix = fix
+
+    def investigate(self, point, packet):
+        return Investigation(concern="overnight_carry", candidates=(cap("S2"),))
+
+    def decide(self, point, packet, results):
+        return Decision(choice=cap("S2"), risk="evening_spread", mitigation="buffered_soc")
+
+    def repair(self, point, packet, results, rejected, why):
+        assert "S2:buffered" in results["candidates"]  # the named variant was evaluated before the repair
+        if self.fix:
+            return Decision(choice=cap("S2", "buffered"), risk="evening_spread", mitigation="buffered_soc")
+        return rejected
+
+
+@pytest.mark.parametrize("fix", [True, False])
+def test_repair_call(tmp_path, fix):
+    from copilot.agent.run import Orchestrator
+
+    plant = _FakePlant()
+    orch = Orchestrator(_FakeBrain(fix), plant, Trace(tmp_path / "t.jsonl"), "2025-01-01")
+    fb = cap("S1")
+    choice, how = orch._point("2025-03-02", "08:30", "capacity", {"situation": {"day": "2025-03-02"}}, fb, orch.brain)
+    assert ("candidates", {"ids": ["S2"], "constraint": "buffered"}) in plant.ops
+    assert orch.stats["repairs"] == 1
+    if fix:
+        assert (choice, how) == (cap("S2", "buffered"), "brain") and orch.stats["repaired"] == 1
+    else:
+        assert (choice, how) == (fb, "fallback") and orch.stats.get("repaired", 0) == 0
+    assert verify_trace(tmp_path / "t.jsonl")

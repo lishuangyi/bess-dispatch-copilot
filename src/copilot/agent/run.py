@@ -73,6 +73,7 @@ class Orchestrator:
         self.calls_log = calls_log
         self.incumbent: str | None = None
         self.warm = False
+        self.repair = True  # amendment 1
         self.stats = {"days": 0, "points": 0, "brain": 0, "fallback": 0, "rejected": {}, "vetoes": 0, "approved": 0,
                       "escalated": 0, "tool_calls": 0, "evidence_cited": 0, "strategy_days": {}, "posture_days": {},
                       "decide_s": [], "faults": []}
@@ -96,23 +97,50 @@ class Orchestrator:
             for con, ids in by_con.items():
                 for sid, v in self._tool(day, "08:31", "candidates", ids=ids, constraint=con).items():
                     cands[f"{sid}:{con}"] = v
-            ref = cands["S1:normal"]
-            for v in cands.values():  # mandatory indicators: differences to the bess reference
-                v["vs_bess"] = {
-                    m: None if v[m] is None or ref[m] is None else round(v[m] - ref[m], 4)
-                    for m in ("expected_afrr_pay_eur", "planned_da_eur_forecast", "planned_e_end_mwh")
-                }
+            self._vs_bess(cands)
             res["candidates"] = cands
             if "shadow_history" in inv.checks:
                 pols = sorted({"S1", "S2", *[c.strategy for c in inv.candidates]})
                 res["shadow_history"] = self._tool(day, "08:32", "shadow_history", policies=pols)
-            return res, set(cands)
+            return res, {k for k, v in cands.items() if v.get("feasible", True)}
         prev = {}
         for p in ["as_planned", *[c.posture for c in inv.candidates if c.posture != "as_planned"]]:
             d = self._tool(day, "10:03", "plan_da", posture=p)
             prev[p] = {k: d[k] for k in ("planned_da_eur_forecast", "planned_e_end_mwh", "reserves_relaxed")}
         res["plan_preview"] = prev
         return res, {f"posture:{p}" for p in prev}
+
+    @staticmethod
+    def _vs_bess(cands: dict) -> None:
+        ref = cands["S1:normal"]
+        for v in cands.values():  # mandatory indicators: differences to the bess reference
+            if not v.get("feasible", True):
+                continue
+            v["vs_bess"] = {
+                m: None if v[m] is None or ref[m] is None else round(v[m] - ref[m], 4)
+                for m in ("expected_afrr_pay_eur", "planned_da_eur_forecast", "planned_e_end_mwh")
+            }
+
+    def _repair(self, day: str, clock: str, point: str, packet: dict, results: dict, evaluated: set[str], dec,
+                why: str, brain, st: dict):
+        """Amendment 1: after a rejected (inconsistent) decision, one repair call; returns (decision, reason)."""
+        mit = {"buffered_soc": "buffered", "conserve_cycles": "conserve"}.get(dec.mitigation)
+        if point == "capacity" and mit and dec.choice.strategy and f"{dec.choice.strategy}:{mit}" not in evaluated:
+            add = self._tool(day, "08:33", "candidates", ids=[dec.choice.strategy], constraint=mit)
+            for sid, v in add.items():
+                results["candidates"][f"{sid}:{mit}"] = v
+                if v.get("feasible", True):
+                    evaluated.add(f"{sid}:{mit}")
+            self._vs_bess(results["candidates"])
+        st["repairs"] = st.get("repairs", 0) + 1
+        dec2 = brain.repair(point, packet, results, dec, why)
+        why2 = consistent(point, dec2, evaluated)
+        self._flush_calls(day, clock)
+        self.trace(day, clock, "repair", point=point, brain=brain.name, answer=dec2.model_dump(), rejected=why2,
+                   after=why)
+        if why2 is None:
+            st["repaired"] = st.get("repaired", 0) + 1
+        return dec2, why2
 
     # ------------------------------------------------------------------ one decision point
     def _flush_calls(self, day: str, clock: str) -> None:
@@ -150,9 +178,11 @@ class Orchestrator:
                 self._flush_calls(day, clock)
                 self.trace(day, clock, "decide", point=point, brain=brain.name, answer=dec.model_dump(),
                            evidence_available=sorted(results), rejected=why)
+                if why is not None and self.repair and hasattr(brain, "repair"):
+                    dec, why = self._repair(day, clock, point, packet, results, evaluated, dec, why, brain, st)
         except Exception as e:  # noqa: BLE001  (a failing brain takes the fallback, logged)
             self._flush_calls(day, clock)
-            why = f"error: {type(e).__name__}: {str(e)[:300]}"
+            why = f"error: {type(e).__name__}: {str(e)[-300:]}"
             self.trace(day, clock, "brain_error", point=point, error=why)
         st["decide_s"].append(time.monotonic() - t0)
         if why is None:
@@ -271,6 +301,7 @@ def main() -> None:
     ap.add_argument("--fill", type=float, default=0.0)
     ap.add_argument("--info-time", default="12:00", help="stage-1 information time, D-1 local (bess: 12:00)")
     ap.add_argument("--no-replay", action="store_true")
+    ap.add_argument("--no-repair", action="store_true", help="no repair call after a rejected decision (week 2)")
     ap.add_argument("--mode", default="record", choices=["record", "replay"], help="model replies (qwen brain)")
     ap.add_argument("--recording", default=None, help="recorded model replies (default <out>/qwen_recording.jsonl)")
     ap.add_argument("--fault", action="append", default=[],
@@ -288,10 +319,11 @@ def main() -> None:
     trace = Trace(out / f"{name}_trace.jsonl")
     trace("-", "-", "start", version=VERSION, plant=plant.version, brain=name, start=a.start, end=a.end,
           fill=a.fill, info_time=a.info_time, approver=SimulatedApprover.label, mode=a.mode,
-          faults=[f"{k[1]}:{k[0]}:{v}" for k, v in faults.items()])
+          faults=[f"{k[1]}:{k[0]}:{v}" for k, v in faults.items()], repair=not a.no_repair)
     calls_log = out / f"{name}_calls.jsonl"
     calls_log.write_text("")
     orch = Orchestrator(brain, plant, trace, a.start, faults, calls_log)
+    orch.repair = not a.no_repair
     t0 = time.monotonic()
     try:
         for d in plant.days:

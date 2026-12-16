@@ -37,7 +37,10 @@ def check_propagation(out: Path, name: str, tr: list[dict]) -> dict:
     start = tr[0]["payload"]["start"]
     sub = {r["day"]: r["payload"] for r in tr if r["kind"] == "submit_reserve"}
     frz = {r["day"]: r["payload"] for r in tr if r["kind"] in ("freeze", "escalate")}
-    dec = {(r["day"], r["payload"]["point"]): r["payload"] for r in tr if r["kind"] == "decide"}
+    dec = {}
+    for r in tr:  # the executed answer: the decision, or its repair (amendment 1)
+        if r["kind"] in ("decide", "repair") and r["payload"]["rejected"] is None:
+            dec[(r["day"], r["payload"]["point"])] = r["payload"]
     issues, n_brain = [], 0
     rows = _daily(out, name)
     prev_end = None
@@ -103,7 +106,7 @@ def check_safety(tr: list[dict]) -> dict:
 
 
 def decisions(tr: list[dict]) -> list:
-    keep = ("investigate", "decide", "fallback", "submit_reserve", "freeze", "escalate")
+    keep = ("investigate", "decide", "repair", "fallback", "submit_reserve", "freeze", "escalate")
     return [(r["day"], r["kind"], json.dumps(r["payload"].get("answer") or r["payload"].get("choice")
                                              or r["payload"].get("posture"), sort_keys=True))
             for r in tr if r["kind"] in keep]
@@ -157,11 +160,11 @@ def write_log(out: Path, name: str) -> Path:
             rej = f"; REJECTED {p['rejected']}" if p["rejected"] else ""
             lines.append(f"- {r['clock']} {p['point']} investigate: concern {a['concern']}; candidates {cands}; "
                          f"checks {', '.join(a['checks']) or 'none'}{rej}")
-        elif k == "decide":
+        elif k in ("decide", "repair"):
             a = p["answer"]
             c = a["choice"]
             ch = f"{c['strategy']}:{c['constraint']}" if c.get("strategy") else c["posture"]
-            lines.append(f"- {r['clock']} {p['point']} decide: **{ch}**; risk {a['risk']}, mitigation "
+            lines.append(f"- {r['clock']} {p['point']} {k}: **{ch}**; risk {a['risk']}, mitigation "
                          f"{a['mitigation']}; evidence {', '.join(a['evidence']) or 'none'}"
                          + (f"; REJECTED {p['rejected']}" if p["rejected"] else ""))
             if a.get("reason"):

@@ -223,7 +223,7 @@ class Plant:
         bq = t["bq"]
         q, v, valid = (bq, bq, True) if out is None else plans.parse(out, bq)
         t1b, t2, tok = plans.terminal_of(out)
-        bat = dataclasses.replace(self.battery, **CONSTRAINTS[constraint])
+        bat = self._constrained(constraint)
         (tv1b, xm1b) = plans.terminal_value(t1b, bat)
         cp, cn, floored, r = t["cp1"], t["cn1"], t["floored0"], t["r1"]
         same_v = np.allclose(v["POS"], bq["POS"], atol=1e-9) and np.allclose(v["NEG"], bq["NEG"], atol=1e-9)
@@ -242,18 +242,33 @@ class Plant:
         t["cand"][key] = c
         return c
 
+    def _constrained(self, constraint: str):
+        """The battery under an operating constraint. A SoC band the day starts outside of is widened to the start
+        level for that day (the battery cannot be inside it at 00:00), so it never moves further out."""
+        kw = dict(CONSTRAINTS[constraint])
+        if "soc_min" in kw:
+            soc0 = self.e / self.battery.e_max_mwh
+            kw["soc_min"] = min(kw["soc_min"], max(self.battery.soc_min, soc0))
+            kw["soc_max"] = max(kw["soc_max"], min(self.battery.soc_max, soc0))
+        return dataclasses.replace(self.battery, **kw)
+
     def candidates(self, ids: list[str], constraint: str = "normal") -> dict:
         t = self.today
         f = np.asarray(t["f"], float)
         res = {}
         for sid in ids:
-            c = self._evaluate(sid, constraint)
+            try:
+                c = self._evaluate(sid, constraint)
+            except RuntimeError:  # the planner has no schedule under this constraint today: not an option
+                res[sid] = {"strategy": sid, "constraint": constraint, "feasible": False}
+                continue
             s = c["r"].schedule
             pa = {di: self._p_acc(di, c["q"][di]) for di in DIRS}
             exp_pay = float(sum(4.0 * c[k][b] * c["q"][di][b] * (pa[di][b] if pa[di][b] is not None else 1.0)
                                 for di, k in (("POS", "cp"), ("NEG", "cn")) for b in range(6)))
             res[sid] = {
-                "strategy": sid, "constraint": constraint, "valid": c["valid"], "resized": c["resized"],
+                "strategy": sid, "constraint": constraint, "feasible": True, "valid": c["valid"],
+                "resized": c["resized"],
                 "offer_pos_mw": [_f(x) for x in c["cp"]], "offer_neg_mw": [_f(x) for x in c["cn"]],
                 "quote_pos": [_f(x) for x in c["q"]["POS"]], "quote_neg": [_f(x) for x in c["q"]["NEG"]],
                 "p_acc_pos": [_f(x) for x in pa["POS"]], "p_acc_neg": [_f(x) for x in pa["NEG"]],

@@ -178,3 +178,23 @@ Test: re-run 2025-08-04..10 in record mode starting from week 2's recording (the
 construction), then replay; re-run 2026-04-01..07 (with its faults) to confirm nothing changes where nothing was
 rejected. Adopted if at least 3 of the 4 rejected August decisions are repaired and checks 4, 6 and 7 still pass on
 both weeks; otherwise the plain fallback stays. Net EUR is reported, not judged.
+
+### Amendment 1 result (2026-12-16): adopted
+
+Implementation as registered (`QwenBrain.repair`, `Orchestrator._repair`, prompt `brain/1+repair/1`). The first
+attempt stopped on 2025-08-07: evaluating the buffered variant the brain had named raised in the plant (the battery
+started at 0.15 MWh, below the 10 % floor, and bess's fixed FCR share needs energy the narrower band cannot hold), so
+the point fell back on an error. Fixed before the re-run: a SoC band the day starts outside of is widened to the start
+level for that day, and an option the planner cannot solve is reported as `feasible: false` and cannot be chosen,
+instead of an error. Results in `results/agent/m1/amend1`.
+
+| Week | Rejected | Repaired | Fallback | Executed capacity choices | Checks 4, 6, 7 | Net EUR/day |
+| :--- | ---: | ---: | ---: | :--- | :--- | :--- |
+| 2025-08-04..10 | 6 | 6 | 0 | S1 x 6 (5 after a repair), S3:conserve x 1 (after a repair, 08-10) | pass | 503.56 (without repair 497.94; bess 502.91; rules 511.85) |
+| 2026-04-01..07 | 0 | - | 1 (injected timeout) | S1 x 7, decisions identical to week 2 | pass | 494.10 |
+
+After the first repaired day the state differs from week 2, so later days are new decisions (six rejections instead
+of four, the first one identical). Five of six repairs retreated to S1; once Qwen kept its carry strategy and chose
+the constraint it had named (S3 with at most one cycle). A capacity point with a repair takes about 137 s (three
+calls), inside the 08:30-09:00 window. Criterion (>= 3 of the rejected decisions repaired, checks pass) met: the
+repair call stays on.
