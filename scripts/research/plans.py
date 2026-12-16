@@ -213,20 +213,40 @@ def terminal_of(out) -> tuple:
 
 
 def terminal_value(spec, battery):
-    """A terminal spec -> bess's TerminalValue. Concave: the end energy on a 0.1 MWh grid plus the cap itself."""
+    """A terminal spec -> (bess TerminalValue or None, extra markets). Linear: bess's TerminalValue. Concave: no
+    TerminalValue; a pseudo-market adds s in [0, cap], s <= end energy and v x s to the objective (an LP, exact)."""
     from bess.milp.model import TerminalValue
 
     if spec is None:
-        return None
+        return None, []
     if spec[0] == "lin":
-        return TerminalValue(eur_per_mwh=spec[1])
+        return TerminalValue(eur_per_mwh=spec[1]), []
     _, c, v = spec
-    lo, hi = float(battery.e_min), float(battery.e_upper)
-    grid = set(np.round(np.arange(lo, hi + 1e-9, 0.1), 6).tolist()) | {hi}
-    if lo < c < hi:
-        grid.add(round(c, 6))
-    levels = tuple(sorted(grid))
-    return TerminalValue(levels_mwh=levels, values_eur=tuple(v * min(e, c) for e in levels))
+    return None, [_CappedTerminal(min(c, float(battery.e_upper)), v)]
+
+
+class _CappedTerminal:
+    """Concave value of the end energy e[n]: v per MWh up to `cap`, nothing beyond (solver objective only)."""
+
+    name = "terminal_cap"
+
+    def __init__(self, cap: float, v: float):
+        self.cap, self.v = cap, v
+
+    def gate_closure_utc(self, delivery_day):
+        return None
+
+    def add_variables(self, lp, ctx) -> None:
+        lp.add_var("s_term", 1, 0.0, self.cap)
+
+    def add_occupancy_constraints(self, lp, ctx) -> None:
+        lp.add_row([(lp.idx("s_term", 0), 1.0), (lp.idx("e", ctx.n), -1.0)], -np.inf, 0.0)
+
+    def add_revenue(self, lp, ctx) -> None:
+        lp.add_objective("s_term", self.v)
+
+    def settle(self, schedule, realised_prices):
+        return np.zeros(len(realised_prices))
 
 
 def run_chain(job) -> dict:
@@ -317,7 +337,7 @@ def run_chain(job) -> dict:
         t1b, t2, tok = terminal_of(out)
         valid = valid and tok
         n_invalid += not valid
-        tv1b, tv2 = terminal_value(t1b, battery), terminal_value(t2, battery)
+        (tv1b, xm1b), (tv2, xm2) = terminal_value(t1b, battery), terminal_value(t2, battery)
         qp, qn = q["POS"], q["NEG"]
 
         r1 = solve_schedule(f, dt_h, battery, markets(vals=(bp, bn)), e_init=e, e_final=None)
@@ -329,9 +349,9 @@ def run_chain(job) -> dict:
         cp, cn = np.asarray(mv.get("c_pos", np.zeros(N_BLOCKS))), np.asarray(mv.get("c_neg", np.zeros(N_BLOCKS)))
         floored = bool("y_fcr" in mv and not np.allclose(y, mv["y_fcr"], atol=1e-6))
         same_v = np.allclose(v["POS"], bp, atol=1e-9) and np.allclose(v["NEG"], bn, atol=1e-9)
-        if not same_v or tv1b is not None:
+        if not same_v or t1b is not None:
             yf = y if has_fcr else None
-            ms1b = markets(yf, None, (v["POS"], v["NEG"]))
+            ms1b = markets(yf, None, (v["POS"], v["NEG"])) + xm1b
             r1b = solve_schedule(f, dt_h, battery, ms1b, e_init=e, e_final=None, terminal=tv1b)
             mv1 = r1b.market_vars or {}
             cp = np.asarray(mv1.get("c_pos", np.zeros(N_BLOCKS)))
@@ -342,14 +362,14 @@ def run_chain(job) -> dict:
         acc_p, acc_n = (qp <= mp * (1 - fill) + 1e-9), (qn <= mn * (1 - fill) + 1e-9)
         ap_, an_ = cp * acc_p, cn * acc_n
         r2 = r1
-        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or floored or tv2 is not None:
+        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or floored or t2 is not None:
             yf = y if has_fcr else None
             try:
-                ms2 = markets(yf, (ap_, an_), (bp, bn))
+                ms2 = markets(yf, (ap_, an_), (bp, bn)) + xm2
                 r2 = solve_schedule(f, dt_h, battery, ms2, e_init=e, e_final=None, terminal=tv2)
             except RuntimeError:
                 fx = (ap_ * (1 - 1e-6), an_ * (1 - 1e-6))
-                ms2 = markets(yf, fx, (bp, bn))
+                ms2 = markets(yf, fx, (bp, bn)) + xm2
                 r2 = solve_schedule(f, dt_h, battery, ms2, e_init=e, e_final=None, terminal=tv2)
         s = r2.schedule
         rep_ = 4 if res == "hour" else 1

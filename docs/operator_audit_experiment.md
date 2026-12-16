@@ -48,8 +48,13 @@ choice (an upper bound for any operator, LLM or not) beat the strongest determin
 - carry_concave: energy left at 24:00 is worth 4 h x POS0 quote / 1.0526 + 0.95 x max(D-1 mean DA, 0) EUR per MWh up
   to 1.0526 MWh (backing for 1 MW of overnight POS) and nothing beyond, in stage 1b and stage 2; the solver weighs it
   against the day's forecast evening prices. The planner's terminal hook gained this concave form
-  (`{"cap_mwh": c, "eur_per_mwh": v}`, end energy on a 0.1 MWh grid plus the cap); linear and absent terminal values
-  are unchanged (January 2025 smoke test: bess and carry_A identical to the earlier 2025 chain, max difference 0.0).
+  (`{"cap_mwh": c, "eur_per_mwh": v}`); linear and absent terminal values are unchanged (January 2025 smoke test:
+  bess and carry_A identical to the earlier 2025 chain, max difference 0.0).
+- Amendment (2026-12-16, before any result was read): the first form restricted the end energy to a 0.1 MWh grid
+  (bess's discrete TerminalValue) and stage 2 became infeasible on a day where the reserve constraints left no grid
+  point; carry_concave's 2025-2026 chain failed, the other seven completed and were not looked at. Replaced by an exact
+  LP form (a variable s in [0, cap], s <= end energy, v x s in the objective, as a pseudo-market); January 2025 net
+  287.28 vs 287.27 with the grid. All 16 chains are re-run.
 - carry_backed: carry_A, with the sizing value of NEG blocks 5 and 0 halved (r1_A's unbacked NEG was 1.94 vs 0.68
   MWh/day for bess).
 - Disclosure: the two new policies were designed after the 2026 H1 failure was seen; all of 2025 and 2026 H1 is
