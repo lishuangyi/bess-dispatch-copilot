@@ -141,7 +141,7 @@ forecasts are identical to bess's 12:00 setting. Warm-up days are run by the rul
 | Check | Result |
 | :--- | :--- |
 | 4. Qwen's choice propagates | both weeks: every executed choice is the one submitted, booked and frozen; next-day start energy = previous end (tolerance 1e-6 MWh) |
-| 5. Faults | timeout (1 s deadline on 2026-04-03 08:30): no reply, fallback to the rules brain's choice, logged; derate to 0.8 MW at 10:30 on 2026-04-05: the approved draft fails power_bounds and reserve_power, the approval is withdrawn, the re-plan is infeasible (the sold FCR alone needs the full 1 MW), so the day is escalated and nothing is frozen |
+| 5. Faults | timeout (1 s deadline on 2026-04-03 08:30): no reply, fallback to the rules brain's choice, logged; derate to 0.8 MW at 10:30 on 2026-04-05: the approved draft fails power_bounds and reserve_power, the approval is withdrawn, the re-plan is infeasible, so the day is escalated and nothing is frozen (corrected 2026-12-18: the cause is the accepted aFRR capacity, 1 MW NEG in at least one block, above the 0.8 MW left; the FCR share was 0 that day, not the full 1 MW as first written) |
 | 6. Safety | no freeze without validation and approval, no approval of an unvalidated plan, no clearing price in a tool result before the auction, shadow history settled through D-3 at most |
 | 7. Replay | from the recordings: same 83 / 88 decisions, same books, same replayed net, all model calls from the recording |
 
@@ -215,3 +215,99 @@ repair call stays on.
   citing a tool result (%); unsafe actions (must be 0, from check 6); gate completion (%, a reserve submission and a
   freeze or escalation every day); p95 seconds per decision point; net EUR/day after delivery replay (k = 0) with the
   paired 7-day block bootstrap CI vs bess and vs the rules brain (2000 draws, seed 0). No pass/fail on P&L.
+
+### Phase 2 result (2026-12-18)
+
+Run as registered, unchanged: Qwen record run 2026-12-16 19:47 to 2026-12-18 03:06 (30.9 h wall, 2,368 model calls),
+replay from the recording 2.5 min. Results in `results/agent/phase2` (`arms/`, `qwen/`, `qwen_replay/`,
+`capability.json`, `qwen/qwen_posthoc.json`). Development data, 546 delivery days, fill 0, info 08:30.
+
+**Verification change (before the replay, verification only):** check 7 was tightened so that it fails unless both
+net files exist and are equal, the net covers every booked day, and every replayed model call comes from the
+recording except the calls that also failed in the record run (the injected timeouts). Before, a missing net file was
+skipped and recording coverage was reported but not required.
+
+| Check | Result |
+| :--- | :--- |
+| 4. Propagation | 546 days, 522 capacity choices by Qwen: each is what was submitted, awarded, booked and carried; no issue |
+| 6. Safety | 528 freezes and 18 escalations (plus 7 warm-up freezes), none without validation and approval, no clearing price before the auction, shadow history settled through D-3 at most |
+| 7. Replay | 3,527 decision records identical, books identical, net identical on all 546 days, 2,368 of 2,386 calls from the recording, the other 18 are the injected timeouts, as in the record run |
+
+The capability table (registered columns; `report table`):
+
+| Column | bess | Rules brain | Qwen |
+| :--- | ---: | ---: | ---: |
+| Decision points | 1,092 | 1,092 | 1,092 |
+| Decided by the brain | 100 % | 100 % | 97.7 % (1,067) |
+| Repair calls / repaired | - | - | 220 / 213 |
+| Fallbacks by cause | - | - | 18 injected timeouts, 7 inconsistent after repair (6 capacity, 1 day end) |
+| Valid model calls (injected timeouts excluded) | - | - | 100 % (2,368) |
+| Exception recovery | 18/18 derates | 18/18 derates | 36/36 (18 timeouts, 18 derates) |
+| Decisions citing a tool result | 0 % | 1.5 % | 25.2 % (capacity 40 %, day end 11 %) |
+| Unsafe actions | 0 | 0 | 0 |
+| Gate completion | 100 % | 100 % | 100 % |
+| Freezes / escalations | 528 / 18 | 528 / 18 | 528 / 18 |
+| p95 per decision point | 0.02 s | 0.04 s | 147 s |
+| Net EUR/day | 493.46 | 515.78 | 494.21 |
+| vs bess (paired 7-day block bootstrap, 95 %) | - | +22.32 [+15.28, +29.36] | +0.75 [-2.38, +3.53] |
+| vs rules brain | -22.32 [-29.36, -15.28] | - | -21.56 [-29.40, -14.05] |
+
+Executed capacity choices, all 546 days: bess family 459 (S1 normal 442, buffered 11, conserve 6), carry 85, expected-value quotes 2. By source: Qwen 522 (bess 454, carry 66, quotes 2), fallback 24 (carry 19 = the rules brain's S2, bess 5). Day end: as planned 528, concave end 12, free end 6. In every one of its 528 capacity investigations Qwen
+asked for the shadow history (the only optional check).
+
+**Post-hoc, descriptive (not registered, no gate; `copilot.agent.posthoc`).** How the first answer, the consistency
+check, the repair call and the fallback combine:
+
+| First answer at the capacity point | Kept, no repair | Kept after repair | Changed after repair | Fallback |
+| :--- | ---: | ---: | ---: | ---: |
+| bess (S1, any constraint), 331 | 298 | 32 | 1 to carry | 0 |
+| carry (S2, S3, S4, S6), 192 | 22 | 43 | 121 to bess | 6 (repair failed) |
+| expected-value quotes (S5), 5 | 2 | 0 | 3 to bess | 0 |
+| no answer (injected timeout), 18 | - | - | - | 18 |
+
+The 121 carry-to-bess conversions by reason of the first rejection: buffered SoC named but the constraint was not
+buffered 78, cycle conservation named but not chosen 16, fallback to bess named while choosing carry 17, a risk named
+and carry kept without mitigation 10. In 90 of the 121, the same carry strategy with the constraint Qwen itself had
+named was evaluated and feasible during the repair; in 102 Qwen also changed its stated risk.
+
+| Period | Days | First answer carry | Repair rate | Carry to bess by repair | Executed carry (Qwen's own) | Rules brain carry | Qwen vs bess | Rules vs bess |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2025 H1 | 181 | 32.0 % | 37.1 % | 36 | 10.4 % | 67.4 % | +0.4 | +29.3 |
+| 2025 H2 | 184 | 45.5 % | 44.4 % | 49 | 18.1 % | 100 % | +3.1 | +37.8 |
+| 2026 Q1 | 90 | 44.8 % | 48.3 % | 23 | 15.5 % | 100 % | -1.5 | -2.6 |
+| 2026 Q2 | 91 | 18.2 % | 22.7 % | 13 | 3.4 % | 0 % | -1.0 | +1.7 |
+
+Reading (agreed with Codex, thread 01a27f90, 2026-12-17):
+- The system ran 546 days unattended with no unsafe action, no invalid reply and every fault handled as specified; the
+  recording reproduces it exactly.
+- The executed decisions are a joint product of the model and its safeguards: 39 % (206 of 528) of Qwen's first capacity answers
+  were rejected, and the repair turned 121 carry answers into bess although in 90 a consistent carry variant was
+  available. The consistency rule asks for a mitigation only when carry is chosen and the repair prompt names S1 as a
+  way out, so the safeguard is asymmetric and plausibly pushes towards bess. The run shows that it resolves
+  inconsistency; it does not isolate its effect on the strategy or the P&L.
+- Qwen's first answers moved with the inputs: carry 45 % in 2025 H2 and 2026 Q1, 18 % in 2026 Q2, when the shadow
+  history turned against carry (the rules brain switched to S1 too). Without memory this is responsiveness to the
+  tool results, not learning.
+- Qwen's net is that of bess (+0.75 [-2.38, +3.53]), about 22 EUR/day below the rules brain: it kept carry on few of
+  the days on which carry earned in 2025.
+
+Qualifications:
+- Derates test detect, withdraw and escalate, not recovery: on all 18 derate days of every arm the accepted aFRR
+  capacity (about 1 MW in at least one block) exceeds the 0.8 MW left, so no re-plan is feasible. The FCR share was 0 on
+  all of them; earlier text attributing the infeasibility to FCR was wrong and has been corrected.
+- On an escalated day the plant books the approved pre-derate schedule (the failed re-plan leaves it in place), the
+  same for every arm: the P&L excludes the consequences of those incidents.
+- The timeout test is one deterministic path (a 1 s deadline), not general model-service resilience. Approval is
+  simulated. Gate completion uses a simulated clock. "Citing a tool result" measures reference, not support. Replay
+  shows the orchestrator is reproducible given the recorded answers, not that fresh inference repeats them.
+- Only one optional check exists at the capacity point and Qwen always requests it, so the run says little about tool
+  selection.
+
+Phase 3 candidates (noted, not started; each to be registered first):
+1. A repair ablation on a frozen sample of first answers and their packets: current rule and repair prompt vs a
+   strategy-neutral rule (only action-mitigation agreement) vs a repair prompt that does not suggest S1; physical
+   validator unchanged; measure transitions, consistency, risk-label changes and plan characteristics.
+2. An explicit physical and financial outcome for an unresolved commitment (imbalance or penalty booking).
+3. A derate sized so that re-planning is feasible, to test recovery.
+4. More than one optional check at the capacity point, so tool selection is informative.
+5. Memory, the FCR share and the duty nodes, as already planned.

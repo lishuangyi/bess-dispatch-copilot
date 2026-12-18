@@ -167,3 +167,26 @@ def test_repair_call(tmp_path, fix):
     else:
         assert (choice, how) == (fb, "fallback") and orch.stats.get("repaired", 0) == 0
     assert verify_trace(tmp_path / "t.jsonl")
+
+
+def test_posthoc_paths_and_transition():
+    from copilot.agent.posthoc import capacity_paths, family, transition
+
+    def rec(day, kind, clock="08:30", **p):
+        return {"day": day, "clock": clock, "kind": kind, "payload": p}
+
+    ans = lambda s, c="normal", m="none", r="none": {"choice": {"strategy": s, "constraint": c, "posture": None},  # noqa: E731
+                                                     "evidence": [], "risk": r, "mitigation": m, "reason": ""}
+    tr = [rec("2025-01-01", "start", start="2025-01-01"),
+          rec("2025-01-01", "tool", "08:31", op="candidates",
+              result={"S2:buffered": {"strategy": "S2", "constraint": "buffered", "feasible": True}}),
+          rec("2025-01-01", "decide", point="capacity", answer=ans("S2", m="buffered_soc"),
+              rejected="mitigation buffered_soc but the constraint is not buffered"),
+          rec("2025-01-01", "repair", point="capacity", answer=ans("S1", r="evening_spread"), rejected=None),
+          rec("2025-01-01", "submit_reserve", "09:00", choice=ans("S1")["choice"], how="brain"),
+          rec("2025-01-02", "submit_reserve", "09:00", choice=ans("S2")["choice"], how="fallback")]
+    rows = capacity_paths(tr)
+    assert [r["path"] for r in rows] == ["repaired", "no_answer"]
+    assert rows[0]["carry_to_bess_with_mitigated_carry_available"] is True
+    assert transition(rows) == {"carry": {"changed to bess after repair": 1}, "no answer (timeout)": {"fallback": 1}}
+    assert (family("S1"), family("S3"), family("S5")) == ("bess", "carry", "quotes")

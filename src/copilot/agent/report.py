@@ -120,15 +120,30 @@ def check_replay(a: Path, b: Path, name: str) -> dict:
     ra, rb = _daily(a, name), _daily(b, name)
     same_books = ra == rb
     out = {"decisions": len(da), "same_decisions": same_dec, "same_books": same_books}
-    na, nb = a / "net.parquet", b / "net.parquet"
-    if na.exists() and nb.exists():
-        import polars as pl
+    # Phase 2 tightening (verification only): both nets must exist, match, and cover every booked day; every
+    # replayed call must come from the recording except the calls that also failed in the record run.
+    import polars as pl
 
-        out["same_net"] = pl.read_parquet(na).sort("day").equals(pl.read_parquet(nb).sort("day"))
-    rec = [r for r in tb if r["kind"] == "model_call"]
-    out["replayed_calls_from_recording"] = sum(bool(r["payload"].get("recorded")) for r in rec)
-    out["model_calls"] = len(rec)
-    out["pass"] = same_dec and same_books and out.get("same_net", True)
+    na, nb = a / "net.parquet", b / "net.parquet"
+    out["same_net"] = False
+    if na.exists() and nb.exists():
+        xa = pl.read_parquet(na).filter(pl.col("policy") == name).sort("day")
+        xb = pl.read_parquet(nb).filter(pl.col("policy") == name).sort("day")
+        out["same_net"] = xa.equals(xb)
+        booked = {str(r["day"]) for r in ra}
+        out["net_days"] = xb.height
+        out["net_covers_books"] = {str(x) for x in xb["day"]} == booked and xb.height == len(booked)
+    else:
+        out["net_covers_books"] = False
+    rec_a = [r["payload"] for r in ta if r["kind"] == "model_call"]
+    rec_b = [r["payload"] for r in tb if r["kind"] == "model_call"]
+    failed = lambda rs: sorted(r["request_sha256"] for r in rs if r.get("error"))  # noqa: E731
+    out["model_calls"] = len(rec_b)
+    out["replayed_calls_from_recording"] = sum(bool(r.get("recorded")) for r in rec_b)
+    out["failed_calls"] = len(failed(rec_b))
+    out["recording_covers"] = (failed(rec_a) == failed(rec_b)
+                               and all(r.get("recorded") for r in rec_b if not r.get("error")))
+    out["pass"] = same_dec and same_books and out["same_net"] and out["net_covers_books"] and out["recording_covers"]
     return out
 
 
