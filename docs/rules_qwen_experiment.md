@@ -3,6 +3,8 @@
 Status: **registered 2026-12-22, before any code of this phase is written and before any model call.** Development data
 only. The sealed sets do not change and the reserved window 2026-07-01..2026-11-22 stays closed.
 
+**Result of step 1 (2026-12-22): no-go.** G1, G2 and G3 fail, G4 passes; see "Step 1 result". Step 2 is not run.
+
 ## Question and owner decision
 
 Phase 2 ([brain_system.md](brain_system.md)): the rules brain earned +22.3 EUR/day over bess, Qwen +0.75. The owner asked
@@ -138,6 +140,53 @@ card that did not favour the side it was cited for. **No wording was changed bec
    run is repeated with the same recording, so only calls without a recorded reply are made again, and this is reported. A call
    that hits the 150 s deadline is the model's and counts as missing; if a repeat calls it again, that is reported too.
    Recorded replies are never discarded.
+
+## Step 1 result (2026-12-22): no-go
+
+Run as registered with the code of `49f2a2d`: 72 states, 383 model calls, none failed, 5.3 GPU hours (50 s per call). Results in
+`results/agent/phase3a/` (`frozen/`, `frozen_replay/`, `audit/`). A second agent recomputed every gate and table from the raw
+replies with its own checker and found no disagreement.
+
+| Gate | Result | Required | |
+| :--- | ---: | ---: | :--- |
+| G1 supported first answers (P2) | 22 / 72 | >= 65 | fail |
+| G2 decided by Qwen (P2) | 66 / 72 | >= 69 | fail |
+| G3 P2 and P3 differ or missing | 20 / 72 | <= 18 | fail |
+| G4 integrity | books equal on 546 days, replay identical, no leak, no unevaluated choice, no departure without a card | all | pass |
+
+| | P0 (`brain/1`, own chain) | P1 no recommendation | P2 recommendation | P3 reversed |
+| :--- | ---: | ---: | ---: | ---: |
+| First choice a carry strategy | 23 | 62 | 58 | 56 |
+| First choice = the rule's option | - | 38 | 62 | 43 |
+| First answer passes the checker | - | 27 | 22 | 21 |
+| Final decision = the rule's option | - | 42 | 65 | - |
+
+`S2:normal`, never accepted as given in phase 2, was accepted as given 13 times in P1 and 16 times in P2.
+
+### Post-hoc description (not registered)
+
+- **G1 fails mostly on one field.** 43 of the 50 rejected P2 first answers name `buffered_soc` or `conserve_cycles` for a choice
+  without that constraint. In none of the 128 such answers (P1-P3) had the named variant been evaluated. In the sampled
+  thoughts the model mostly reads the field as a property the carry strategy already has ("S2 keeps 1 MWh (50%), within
+  10-90% buffered constraint"). The repair usually drops the claim and keeps the choice (38 of 43).
+- **It is not the only cause.** With the handling rule ignored, 58 of 72 P2 first answers pass, still below 65; 12 have a wrong or
+  incomplete `evidence_against`. 4 of the 6 fallbacks behind G2 failed the repair on `evidence_against`, 2 on `handling`. These
+  counts are bookkeeping on recorded answers, not a forecast of a reworded prompt.
+- **The label decides when the cards conflict.** On the 12 states where N1 and N2 disagree on S2 vs S1, P2 and P3 differ on 10; on
+  the 41 where both favour S2, on 4. Where P2 chose S1 or S2 in a conflict, it took the side of the true label 10 of 10 times,
+  P3 the side of the false label 9 of 10 times. Qwen's own weighing of conflicting evidence is not visible.
+- **P2 is close to the rule.** 65 of 72 final decisions equal it. N2 points the rule's way on 61 of 64 non-neutral states, so following
+  the rule and following N2 cannot be told apart. Of the 7 accepted departures, 4 are in January-February 2025, where only the
+  forecast card exists.
+- **Both fixes together moved Qwen away from bess** (carry 23 to 62 of 72 without any recommendation). P0 ran on another
+  battery state with other texts, so this is not a matched comparison, and choosing carry more often is not the same as choosing
+  well.
+- Every reply used the whole thinking budget of 2,500 tokens and was cut off there, as in phase 2.
+
+### Consequence
+
+By the registered rule step 2 (the continuous combined run) is not started. The states are now seen: a reworded protocol needs
+a new version, a new registration and other days. The thresholds were arbitrary, and G3 misses by 2, but G1 misses by 43.
 
 ## Appendix: exact texts of `brain/2`
 
