@@ -134,6 +134,10 @@ card that did not favour the side it was cited for. **No wording was changed bec
 3. If the investigate call fails, P1 and P2 take the rule's choice and P3 is missing. An unparsable reply is not repaired.
 4. In G3 a state counts once, whether P2, P3 or both are missing.
 5. The accepted-risk requirement of G4 is checked by the unit test, not by the report.
+6. Connection failures (server refused, reset or gone) are infrastructure, not the model: if the finished trace holds one, the
+   run is repeated with the same recording, so only calls without a recorded reply are made again, and this is reported. A call
+   that hits the 150 s deadline is the model's and counts as missing; if a repeat calls it again, that is reported too.
+   Recorded replies are never discarded.
 
 ## Appendix: exact texts of `brain/2`
 
