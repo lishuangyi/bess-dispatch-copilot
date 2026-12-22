@@ -134,25 +134,36 @@ class RulesBrain:
         if point == "day_end":
             return Investigation(concern="none", candidates=())
         if self._review(packet):
-            return Investigation(concern="none", candidates=(Candidate(strategy="S2", constraint="normal"),),
-                                 checks=("shadow_history",))
+            return Investigation(
+                concern="none", candidates=(Candidate(strategy="S2", constraint="normal"),), checks=("shadow_history",)
+            )
         cand = () if self.incumbent.strategy == "S1" else (self.incumbent,)
         return Investigation(concern="none", candidates=cand)
 
     def decide(self, point: str, packet: dict, results: dict) -> Decision:
         if point == "day_end":
-            return Decision(choice=Candidate(posture="as_planned"), risk="none", mitigation="none",
-                            reason="day end as planned")
+            return Decision(
+                choice=Candidate(posture="as_planned"), risk="none", mitigation="none", reason="day end as planned"
+            )
         if self._review(packet):
             h = (results.get("shadow_history") or {}).get("policies") or {}
             s2 = h.get("S2")
             if s2 is not None and s2.get("l28_vs_bess") is not None:
                 if s2["l28_vs_bess"] < 0:
                     self.incumbent = Candidate(strategy="S1", constraint="normal")
-                    return Decision(choice=self.incumbent, evidence=("shadow_history",), risk="evening_spread",
-                                    mitigation="fallback_bess",
-                                    reason=f"carry_A last 28 settled days {s2['l28_vs_bess']:+.1f} EUR/day vs bess")
+                    return Decision(
+                        choice=self.incumbent,
+                        evidence=("shadow_history",),
+                        risk="evening_spread",
+                        mitigation="fallback_bess",
+                        reason=f"carry_A last 28 settled days {s2['l28_vs_bess']:+.1f} EUR/day vs bess",
+                    )
                 self.incumbent = Candidate(strategy="S2", constraint="normal")
-                return Decision(choice=self.incumbent, evidence=("shadow_history",), risk="none", mitigation="none",
-                                reason=f"carry_A last 28 settled days {s2['l28_vs_bess']:+.1f} EUR/day vs bess")
+                return Decision(
+                    choice=self.incumbent,
+                    evidence=("shadow_history",),
+                    risk="none",
+                    mitigation="none",
+                    reason=f"carry_A last 28 settled days {s2['l28_vs_bess']:+.1f} EUR/day vs bess",
+                )
         return Decision(choice=self.incumbent, risk="none", mitigation="none", reason="incumbent kept")

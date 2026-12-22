@@ -13,8 +13,12 @@ from pathlib import Path
 
 from copilot.agent.brain import CARRY
 
-PERIODS = (("2025H1", "2025-01-01", "2025-06-30"), ("2025H2", "2025-07-01", "2025-12-31"),
-           ("2026Q1", "2026-01-01", "2026-03-31"), ("2026Q2", "2026-04-01", "2026-06-30"))
+PERIODS = (
+    ("2025H1", "2025-01-01", "2025-06-30"),
+    ("2025H2", "2025-07-01", "2025-12-31"),
+    ("2026Q1", "2026-01-01", "2026-03-31"),
+    ("2026Q2", "2026-04-01", "2026-06-30"),
+)
 MIT_CONSTRAINT = {"buffered_soc": "buffered", "conserve_cycles": "conserve"}
 
 
@@ -73,27 +77,35 @@ def capacity_paths(tr: list[dict]) -> list[dict]:
         if path == "repaired" and family(first) == "carry" and final == "S1":
             con = MIT_CONSTRAINT.get(f["mitigation"])
             kept_with_mitigation = bool(con) and f"{first}:{con}" in row.get("feasible", set())
-        out.append({
-            "day": d, "period": period(d), "path": path, "how": row["how"],
-            "first": f"{first}:{f['choice']['constraint']}" if f else None,
-            "first_family": family(first) if f else None,
-            "final": f"{final}:{row['final']['constraint']}", "final_family": family(final),
-            "rejected": row.get("rejected"),
-            "risk_changed": (rep["risk"] != f["risk"]) if (f and rep) else None,
-            "carry_to_bess_with_mitigated_carry_available": kept_with_mitigation,
-            "end_rejected": row.get("end_rejected") is not None,
-            "end_repair_failed": row.get("end_rejected") is not None and row.get("end_repair_rejected") is not None,
-        })
+        out.append(
+            {
+                "day": d,
+                "period": period(d),
+                "path": path,
+                "how": row["how"],
+                "first": f"{first}:{f['choice']['constraint']}" if f else None,
+                "first_family": family(first) if f else None,
+                "final": f"{final}:{row['final']['constraint']}",
+                "final_family": family(final),
+                "rejected": row.get("rejected"),
+                "risk_changed": (rep["risk"] != f["risk"]) if (f and rep) else None,
+                "carry_to_bess_with_mitigated_carry_available": kept_with_mitigation,
+                "end_rejected": row.get("end_rejected") is not None,
+                "end_repair_failed": row.get("end_rejected") is not None and row.get("end_repair_rejected") is not None,
+            }
+        )
     return out
 
 
 def reason_class(reason: str | None) -> str | None:
     if reason is None:
         return None
-    for key, label in (("buffered", "named buffered SoC, constraint not buffered"),
-                       ("conserve", "named cycle conservation, constraint not conserve"),
-                       ("fallback", "named fallback to bess, chose another strategy"),
-                       ("without mitigation", "named a risk, carry kept without mitigation")):
+    for key, label in (
+        ("buffered", "named buffered SoC, constraint not buffered"),
+        ("conserve", "named cycle conservation, constraint not conserve"),
+        ("fallback", "named fallback to bess, chose another strategy"),
+        ("without mitigation", "named a risk, carry kept without mitigation"),
+    ):
         if key in reason:
             return label
     return reason
@@ -118,10 +130,12 @@ def transition(rows: list[dict]) -> dict:
 
 def conversions(rows: list[dict]) -> dict:
     conv = [r for r in rows if r["path"] == "repaired" and r["first_family"] == "carry" and r["final_family"] == "bess"]
-    return {"carry_to_bess_by_repair": len(conv),
-            "by_reason": dict(collections.Counter(reason_class(r["rejected"]) for r in conv)),
-            "mitigated_carry_was_available": sum(bool(r["carry_to_bess_with_mitigated_carry_available"]) for r in conv),
-            "risk_label_changed": sum(bool(r["risk_changed"]) for r in conv)}
+    return {
+        "carry_to_bess_by_repair": len(conv),
+        "by_reason": dict(collections.Counter(reason_class(r["rejected"]) for r in conv)),
+        "mitigated_carry_was_available": sum(bool(r["carry_to_bess_with_mitigated_carry_available"]) for r in conv),
+        "risk_label_changed": sum(bool(r["risk_changed"]) for r in conv),
+    }
 
 
 def by_period(rows: list[dict], rules: list[dict] | None, net: dict | None) -> list[dict]:
@@ -131,16 +145,22 @@ def by_period(rows: list[dict], rules: list[dict] | None, net: dict | None) -> l
         if not rs:
             continue
         answered = [r for r in rs if r["first"] is not None]
-        row = {"period": p, "days": len(rs),
-               "first_carry_pct": 100 * sum(r["first_family"] == "carry" for r in answered) / max(len(answered), 1),
-               "repair_rate_pct": 100 * sum(r["path"] in ("repaired", "repair_failed") for r in answered)
-               / max(len(answered), 1),
-               "carry_to_bess_by_repair": sum(r["path"] == "repaired" and r["first_family"] == "carry"
-                                              and r["final_family"] == "bess" for r in rs),
-               "final_carry_pct_brain": 100 * sum(r["final_family"] == "carry" for r in rs if r["how"] == "brain")
-               / max(sum(r["how"] == "brain" for r in rs), 1),
-               "final_carry_pct_all": 100 * sum(r["final_family"] == "carry" for r in rs) / len(rs),
-               "fallback_days": sum(r["how"] != "brain" for r in rs)}
+        row = {
+            "period": p,
+            "days": len(rs),
+            "first_carry_pct": 100 * sum(r["first_family"] == "carry" for r in answered) / max(len(answered), 1),
+            "repair_rate_pct": 100
+            * sum(r["path"] in ("repaired", "repair_failed") for r in answered)
+            / max(len(answered), 1),
+            "carry_to_bess_by_repair": sum(
+                r["path"] == "repaired" and r["first_family"] == "carry" and r["final_family"] == "bess" for r in rs
+            ),
+            "final_carry_pct_brain": 100
+            * sum(r["final_family"] == "carry" for r in rs if r["how"] == "brain")
+            / max(sum(r["how"] == "brain" for r in rs), 1),
+            "final_carry_pct_all": 100 * sum(r["final_family"] == "carry" for r in rs) / len(rs),
+            "fallback_days": sum(r["how"] != "brain" for r in rs),
+        }
         if rules:
             rr = [r for r in rules if r["period"] == p]
             row["rules_carry_pct"] = 100 * sum(r["final_family"] == "carry" for r in rr) / max(len(rr), 1)
@@ -156,8 +176,11 @@ def by_period(rows: list[dict], rules: list[dict] | None, net: dict | None) -> l
 
 def _executed(tr: list[dict]) -> list[dict]:
     start = tr[0]["payload"]["start"]
-    return [{"day": r["day"], "period": period(r["day"]), "final_family": family(r["payload"]["choice"]["strategy"])}
-            for r in tr if r["kind"] == "submit_reserve" and r["day"] >= start]
+    return [
+        {"day": r["day"], "period": period(r["day"]), "final_family": family(r["payload"]["choice"]["strategy"])}
+        for r in tr
+        if r["kind"] == "submit_reserve" and r["day"] >= start
+    ]
 
 
 def _nets(paths: dict[str, Path]) -> dict | None:
@@ -186,12 +209,18 @@ def main() -> None:
         rd = Path(a.rules)
         rules = _executed(_load(rd / "rules_trace.jsonl"))
         net = _nets({"bess": rd / "net.parquet", "rules": rd / "net.parquet", a.name: qd / "net.parquet"})
-    res = {"note": "post-hoc, descriptive, not registered, no gate", "days": len(rows),
-           "paths": dict(collections.Counter(r["path"] for r in rows)),
-           "transition": transition(rows), "conversions": conversions(rows),
-           "day_end": {"rejected": sum(r["end_rejected"] for r in rows),
-                       "repair_failed": sum(r["end_repair_failed"] for r in rows)},
-           "by_period": by_period(rows, rules, net)}
+    res = {
+        "note": "post-hoc, descriptive, not registered, no gate",
+        "days": len(rows),
+        "paths": dict(collections.Counter(r["path"] for r in rows)),
+        "transition": transition(rows),
+        "conversions": conversions(rows),
+        "day_end": {
+            "rejected": sum(r["end_rejected"] for r in rows),
+            "repair_failed": sum(r["end_repair_failed"] for r in rows),
+        },
+        "by_period": by_period(rows, rules, net),
+    }
     out = Path(a.out) if a.out else qd / f"{a.name}_posthoc.json"
     out.write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(res, indent=1, ensure_ascii=False))

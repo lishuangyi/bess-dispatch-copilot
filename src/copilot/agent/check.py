@@ -46,29 +46,53 @@ def to_plan(draft: dict) -> tuple[Plan, SnapshotContent]:
         status="ok", model_id=MODEL_ID, resolution=draft["resolution"], expected_slots=len(rows), rows=rows
     )
     reserves = tuple(
-        BlockReserve(block=b, fcr_share=min(1.0, draft["fcr_share"][b]), afrr_pos_mw=draft["afrr_pos_mw"][b],
-                     afrr_neg_mw=draft["afrr_neg_mw"][b])
+        BlockReserve(
+            block=b,
+            fcr_share=min(1.0, draft["fcr_share"][b]),
+            afrr_pos_mw=draft["afrr_pos_mw"][b],
+            afrr_neg_mw=draft["afrr_neg_mw"][b],
+        )
         for b in range(6)
     )
     dt_h, pc, pd_ = draft["dt_h"], draft["p_ch_mw"], draft["p_dis_mw"]
     plan = Plan(
-        site_id=s.site_id, delivery_day=day, resolution=draft["resolution"], dt_h=dt_h, forecast_source="xgb",
-        forecast_model_id=MODEL_ID, forecast_sha256=sha256_obj(rows), e_start_mwh=draft["e_start_mwh"],
-        e_end_mwh=draft["e_mwh"][-1], reserves=reserves, fcr_band_h=draft["band_h"],
-        reserves_relaxed=draft["reserves_relaxed"], rules=f"plant/{draft['posture']}",
-        slots=tuple(PlanSlot(delivery_start_utc=t, price_forecast_eur_mwh=f, p_ch_mw=max(0.0, c), p_dis_mw=max(0.0, d))
-                    for t, f, c, d in zip(starts, draft["forecast"], pc, pd_, strict=True)),
+        site_id=s.site_id,
+        delivery_day=day,
+        resolution=draft["resolution"],
+        dt_h=dt_h,
+        forecast_source="xgb",
+        forecast_model_id=MODEL_ID,
+        forecast_sha256=sha256_obj(rows),
+        e_start_mwh=draft["e_start_mwh"],
+        e_end_mwh=draft["e_mwh"][-1],
+        reserves=reserves,
+        fcr_band_h=draft["band_h"],
+        reserves_relaxed=draft["reserves_relaxed"],
+        rules=f"plant/{draft['posture']}",
+        slots=tuple(
+            PlanSlot(delivery_start_utc=t, price_forecast_eur_mwh=f, p_ch_mw=max(0.0, c), p_dis_mw=max(0.0, d))
+            for t, f, c, d in zip(starts, draft["forecast"], pc, pd_, strict=True)
+        ),
         e_mwh=tuple(draft["e_mwh"]),
         objective_da_eur=float(sum(f * (d - c) for f, c, d in zip(draft["forecast"], pc, pd_, strict=True)) * dt_h),
     )
     rel = ReserveResults(market="fcr", status="released")
     content = SnapshotContent(
-        site_id=s.site_id, delivery_day=day, as_of=starts[0] - dt.timedelta(hours=12), stage=Stage.PRE_DA_GATE,
-        forecast=view, naive=view, quality=ForecastQuality(status="insufficient_history", window_days=14),
-        fcr_results=rel, afrr_results=ReserveResults(market="afrr", status="released"),
-        commitments=tuple(BlockCommitment(block=r.block, fcr_share=r.fcr_share, afrr_pos_mw=r.afrr_pos_mw,
-                                          afrr_neg_mw=r.afrr_neg_mw) for r in reserves),
-        targets=PlanTargets(e_start_mwh=draft["e_start_mwh"]), events=(),
+        site_id=s.site_id,
+        delivery_day=day,
+        as_of=starts[0] - dt.timedelta(hours=12),
+        stage=Stage.PRE_DA_GATE,
+        forecast=view,
+        naive=view,
+        quality=ForecastQuality(status="insufficient_history", window_days=14),
+        fcr_results=rel,
+        afrr_results=ReserveResults(market="afrr", status="released"),
+        commitments=tuple(
+            BlockCommitment(block=r.block, fcr_share=r.fcr_share, afrr_pos_mw=r.afrr_pos_mw, afrr_neg_mw=r.afrr_neg_mw)
+            for r in reserves
+        ),
+        targets=PlanTargets(e_start_mwh=draft["e_start_mwh"]),
+        events=(),
     )
     return plan, content
 

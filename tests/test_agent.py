@@ -37,8 +37,12 @@ def test_consistent():
     assert consistent("capacity", Decision(choice=cap("S3"), risk="none", mitigation="none"), ev)  # not evaluated
     risky = Decision(choice=cap("S2"), risk="evening_spread", mitigation="none")
     assert consistent("capacity", risky, ev)  # states the risk, keeps carry, no mitigation
-    assert consistent("capacity", Decision(choice=cap("S2", "buffered"), risk="evening_spread",
-                                           mitigation="buffered_soc"), ev) is None
+    assert (
+        consistent(
+            "capacity", Decision(choice=cap("S2", "buffered"), risk="evening_spread", mitigation="buffered_soc"), ev
+        )
+        is None
+    )
     assert consistent("capacity", Decision(choice=cap("S2"), risk="none", mitigation="fallback_bess"), ev)
     de = Decision(choice=Candidate(posture="as_planned"), risk="none", mitigation="free_end")
     assert consistent("day_end", de, {"posture:as_planned"})
@@ -76,10 +80,22 @@ def _draft(p_dis0=0.0):
     starts = [int((t0 + dt.timedelta(hours=h)).timestamp() * 1000) for h in range(24)]
     e = [1.0] * 25
     return {
-        "day": "2025-01-02", "resolution": "hour", "dt_h": 1.0, "posture": "as_planned", "starts_ms": starts,
-        "forecast": [80.0] * 24, "p_ch_mw": [0.0] * 24, "p_dis_mw": [p_dis0] + [0.0] * 23, "e_mwh": e,
-        "e_start_mwh": 1.0, "fcr_share": [0.0] * 6, "afrr_pos_mw": [0.0] * 6, "afrr_neg_mw": [0.0] * 6,
-        "band_h": 0.375, "reserves_relaxed": False, "battery": {"soc_min": 0.0, "soc_max": 1.0},
+        "day": "2025-01-02",
+        "resolution": "hour",
+        "dt_h": 1.0,
+        "posture": "as_planned",
+        "starts_ms": starts,
+        "forecast": [80.0] * 24,
+        "p_ch_mw": [0.0] * 24,
+        "p_dis_mw": [p_dis0] + [0.0] * 23,
+        "e_mwh": e,
+        "e_start_mwh": 1.0,
+        "fcr_share": [0.0] * 6,
+        "afrr_pos_mw": [0.0] * 6,
+        "afrr_neg_mw": [0.0] * 6,
+        "band_h": 0.375,
+        "reserves_relaxed": False,
+        "battery": {"soc_min": 0.0, "soc_max": 1.0},
     }
 
 
@@ -109,17 +125,34 @@ def test_qwen_schemas_and_text():
     assert dec["properties"]["choice"]["enum"] == ["S1:normal", "S2:buffered"]
     assert set(dec["properties"]["mitigation"]["enum"]) == {"none", "fallback_bess", "buffered_soc", "conserve_cycles"}
     assert set(_dec_schema("day_end", ["as_planned"], ["situation"])["properties"]["mitigation"]["enum"]) == {
-        "none", "free_end", "concave_end"}
-    sit = {"day": "2026-04-01", "weekday": 2, "month": 4, "holiday": False, "e_start_mwh": 0.0,
-           "da_prev": {"mean": 100.0, "min": 50.0, "max": 150.0, "neg_hours": 0},
-           "weather": {}, "forecast": {"mean": 90.0, "min": 40.0, "max": 140.0, "evening_17_21": 120.0,
-                                       "spread_max_mean": 50.0}}
+        "none",
+        "free_end",
+        "concave_end",
+    }
+    sit = {
+        "day": "2026-04-01",
+        "weekday": 2,
+        "month": 4,
+        "holiday": False,
+        "e_start_mwh": 0.0,
+        "da_prev": {"mean": 100.0, "min": 50.0, "max": 150.0, "neg_hours": 0},
+        "weather": {},
+        "forecast": {"mean": 90.0, "min": 40.0, "max": 140.0, "evening_17_21": 120.0, "spread_max_mean": 50.0},
+    }
     txt = situation_text({"situation": sit, "incumbent": "S1:normal"})
     assert "Wednesday, month 4" in txt and "2026" not in txt  # no absolute date reaches the model
-    v = {"offer_pos_mw": [0.0] * 6, "offer_neg_mw": [0.0] * 6, "quote_pos": [1.0] * 6, "quote_neg": [1.0] * 6,
-         "p_acc_pos": [None] * 6, "p_acc_neg": [0.5] * 6, "expected_afrr_pay_eur": 10.0,
-         "planned_da_eur_forecast": 100.0, "planned_e_end_mwh": 0.0,
-         "vs_bess": {"expected_afrr_pay_eur": 0.0, "planned_da_eur_forecast": 0.0, "planned_e_end_mwh": 0.0}}
+    v = {
+        "offer_pos_mw": [0.0] * 6,
+        "offer_neg_mw": [0.0] * 6,
+        "quote_pos": [1.0] * 6,
+        "quote_neg": [1.0] * 6,
+        "p_acc_pos": [None] * 6,
+        "p_acc_neg": [0.5] * 6,
+        "expected_afrr_pay_eur": 10.0,
+        "planned_da_eur_forecast": 100.0,
+        "planned_e_end_mwh": 0.0,
+        "vs_bess": {"expected_afrr_pay_eur": 0.0, "planned_da_eur_forecast": 0.0, "planned_e_end_mwh": 0.0},
+    }
     assert "S1:normal" in candidates_text({"S1:normal": v})
 
 
@@ -175,16 +208,35 @@ def test_posthoc_paths_and_transition():
     def rec(day, kind, clock="08:30", **p):
         return {"day": day, "clock": clock, "kind": kind, "payload": p}
 
-    ans = lambda s, c="normal", m="none", r="none": {"choice": {"strategy": s, "constraint": c, "posture": None},  # noqa: E731
-                                                     "evidence": [], "risk": r, "mitigation": m, "reason": ""}
-    tr = [rec("2025-01-01", "start", start="2025-01-01"),
-          rec("2025-01-01", "tool", "08:31", op="candidates",
-              result={"S2:buffered": {"strategy": "S2", "constraint": "buffered", "feasible": True}}),
-          rec("2025-01-01", "decide", point="capacity", answer=ans("S2", m="buffered_soc"),
-              rejected="mitigation buffered_soc but the constraint is not buffered"),
-          rec("2025-01-01", "repair", point="capacity", answer=ans("S1", r="evening_spread"), rejected=None),
-          rec("2025-01-01", "submit_reserve", "09:00", choice=ans("S1")["choice"], how="brain"),
-          rec("2025-01-02", "submit_reserve", "09:00", choice=ans("S2")["choice"], how="fallback")]
+    def ans(s, c="normal", m="none", r="none"):
+        return {
+            "choice": {"strategy": s, "constraint": c, "posture": None},
+            "evidence": [],
+            "risk": r,
+            "mitigation": m,
+            "reason": "",
+        }
+
+    tr = [
+        rec("2025-01-01", "start", start="2025-01-01"),
+        rec(
+            "2025-01-01",
+            "tool",
+            "08:31",
+            op="candidates",
+            result={"S2:buffered": {"strategy": "S2", "constraint": "buffered", "feasible": True}},
+        ),
+        rec(
+            "2025-01-01",
+            "decide",
+            point="capacity",
+            answer=ans("S2", m="buffered_soc"),
+            rejected="mitigation buffered_soc but the constraint is not buffered",
+        ),
+        rec("2025-01-01", "repair", point="capacity", answer=ans("S1", r="evening_spread"), rejected=None),
+        rec("2025-01-01", "submit_reserve", "09:00", choice=ans("S1")["choice"], how="brain"),
+        rec("2025-01-02", "submit_reserve", "09:00", choice=ans("S2")["choice"], how="fallback"),
+    ]
     rows = capacity_paths(tr)
     assert [r["path"] for r in rows] == ["repaired", "no_answer"]
     assert rows[0]["carry_to_bess_with_mitigated_carry_available"] is True

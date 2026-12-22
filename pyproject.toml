@@ -57,3 +57,7 @@ select = ["E", "F", "W", "I", "B", "UP", "DTZ"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["DTZ001"]   # tests build naive datetimes on purpose, to check they are rejected
+"scripts/research/**" = ["E501"]   # frozen, registered experiment code: never reformatted
+
+[tool.ruff.format]
+exclude = ["scripts/research/**"]   # frozen, registered experiment code: the audits hash these files

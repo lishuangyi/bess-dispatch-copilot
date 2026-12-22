@@ -47,35 +47,47 @@ weighs it against the forecast evening prices, so it carries less when evenings 
 Operating constraints: normal; buffered (state of charge kept within 10-90 %: less stress, less room); conserve \
 (at most 1 full cycle per day instead of 2)."""
 
-CAP_INVESTIGATE = BASE + """
+CAP_INVESTIGATE = (
+    BASE
+    + """
 
 Now it is D-1 08:30. You decide tomorrow's aFRR strategy and operating constraint in two steps. This is step 1: \
 name your main concern and which options and checks you want evaluated. The planner then evaluates them; S1 with \
 the normal constraint is always evaluated as the reference. Checks: shadow_history = settled results of the \
 strategies' shadow chains (S1-S5) over the last 56 settled days, up to D-3. Ask for at most 2 candidates besides \
 the reference. Reply in JSON."""
+)
 
-CAP_DECIDE = BASE + """
+CAP_DECIDE = (
+    BASE
+    + """
 
 Now it is D-1 08:30, step 2: decide. Choose one evaluated option. evidence: which results you relied on. risk: the \
 main risk of your choice. mitigation: what in your choice handles it (fallback_bess = you chose S1; buffered_soc = \
 constraint buffered; conserve_cycles = constraint conserve; none). If you name the risk evening_spread, \
 concentrated_gain or thin_evidence and choose a carry strategy (S2, S3, S4, S6), you must choose a mitigation, \
 otherwise the decision is rejected. reason: at most 60 words. Reply in JSON."""
+)
 
-END_INVESTIGATE = BASE + """
+END_INVESTIGATE = (
+    BASE
+    + """
 
 The aFRR auction is over (D-1 10:00); accepted reserve can no longer change. You now choose the day-end posture of \
 tomorrow's DA plan, in two steps. Postures: as_planned (the strategy's own value for energy at midnight), free_end \
 (energy at midnight has no value: sell more in the evening), concave_end (value only the 1.05 MWh that back 1 MW of \
 overnight POS). This is step 1: name your main concern and at most 2 postures to preview besides as_planned, which \
 is always previewed. There are no further checks. Reply in JSON."""
+)
 
-END_DECIDE = BASE + """
+END_DECIDE = (
+    BASE
+    + """
 
 D-1 10:02, step 2: choose the day-end posture among the previewed ones. evidence: which results you relied on. risk: \
 the main risk; mitigation: free_end or concave_end if your posture is that one, else none. reason: at most 60 words. \
 Reply in JSON."""
+)
 
 
 def _f(x, nd=1):
@@ -104,9 +116,11 @@ def situation_text(p: dict) -> str:
         f"max {_f(fc['max'])}, evening 17-21 h {_f(fc['evening_17_21'])}, max - mean {_f(fc['spread_max_mean'])}",
     ]
     if w:
-        lines.append(f"Weather vs normal for the season: solar {_f(w.get('solar'))} "
-                     f"(normal {_f(w.get('solar_base'))}), wind {_f(w.get('wind'), 2)} "
-                     f"(normal {_f(w.get('wind_base'), 2)})")
+        lines.append(
+            f"Weather vs normal for the season: solar {_f(w.get('solar'))} "
+            f"(normal {_f(w.get('solar_base'))}), wind {_f(w.get('wind'), 2)} "
+            f"(normal {_f(w.get('wind_base'), 2)})"
+        )
     if c:
         lines += [
             f"FCR share per block (bess's stage 1, fixed): {_row(c['fcr_share'], 2)}",
@@ -167,23 +181,32 @@ def previews_text(pv: dict) -> str:
     out = ["Previewed DA plans:"]
     for k, v in pv.items():
         relaxed = ", reserves relaxed" if v["reserves_relaxed"] else ""
-        out.append(f"- {k}: DA revenue at forecast prices {_f(v['planned_da_eur_forecast'])} EUR, energy at "
-                   f"midnight {_f(v['planned_e_end_mwh'], 2)} MWh{relaxed}")
+        out.append(
+            f"- {k}: DA revenue at forecast prices {_f(v['planned_da_eur_forecast'])} EUR, energy at "
+            f"midnight {_f(v['planned_e_end_mwh'], 2)} MWh{relaxed}"
+        )
     return "\n".join(out)
 
 
 # ---------------------------------------------------------------------- schemas
 def _inv_schema(point: str) -> dict:
     if point == "capacity":
-        cand = {"type": "object", "properties": {
-            "strategy": {"type": "string", "enum": ["S1", "S2", "S3", "S4", "S5", "S6"]},
-            "constraint": {"type": "string", "enum": ["normal", "buffered", "conserve"]}},
-            "required": ["strategy", "constraint"], "additionalProperties": False}
+        cand = {
+            "type": "object",
+            "properties": {
+                "strategy": {"type": "string", "enum": ["S1", "S2", "S3", "S4", "S5", "S6"]},
+                "constraint": {"type": "string", "enum": ["normal", "buffered", "conserve"]},
+            },
+            "required": ["strategy", "constraint"],
+            "additionalProperties": False,
+        }
         checks = {"type": "array", "items": {"type": "string", "enum": ["shadow_history"]}, "maxItems": 1}
     else:
         cand = {"type": "string", "enum": ["free_end", "concave_end"]}
-    props = {"concern": {"type": "string", "enum": list(CONCERNS)},
-             "candidates": {"type": "array", "items": cand, "maxItems": 2}}
+    props = {
+        "concern": {"type": "string", "enum": list(CONCERNS)},
+        "candidates": {"type": "array", "items": cand, "maxItems": 2},
+    }
     if point == "capacity":
         props["checks"] = checks
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
@@ -191,13 +214,18 @@ def _inv_schema(point: str) -> dict:
 
 def _dec_schema(point: str, evaluated: list[str], evidence: list[str]) -> dict:
     mit = ["none", "free_end", "concave_end"] if point == "day_end" else [m for m in MITIGATIONS if "end" not in m]
-    return {"type": "object", "properties": {
-        "choice": {"type": "string", "enum": evaluated},
-        "evidence": {"type": "array", "items": {"type": "string", "enum": evidence}, "maxItems": len(evidence)},
-        "risk": {"type": "string", "enum": list(RISKS)},
-        "mitigation": {"type": "string", "enum": mit},
-        "reason": {"type": "string", "maxLength": 400}},
-        "required": ["choice", "evidence", "risk", "mitigation", "reason"], "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": {
+            "choice": {"type": "string", "enum": evaluated},
+            "evidence": {"type": "array", "items": {"type": "string", "enum": evidence}, "maxItems": len(evidence)},
+            "risk": {"type": "string", "enum": list(RISKS)},
+            "mitigation": {"type": "string", "enum": mit},
+            "reason": {"type": "string", "maxLength": 400},
+        },
+        "required": ["choice", "evidence", "risk", "mitigation", "reason"],
+        "additionalProperties": False,
+    }
 
 
 class QwenBrain:
@@ -228,8 +256,15 @@ class QwenBrain:
             from copilot.hashing import sha256_obj
 
             row, recorded = None, True
-            key = sha256_obj({"prompt": prompt, "model": self.m.name, "digest": self.m.digest,
-                              "path": "/v1/chat/completions", "body": body})
+            key = sha256_obj(
+                {
+                    "prompt": prompt,
+                    "model": self.m.name,
+                    "digest": self.m.digest,
+                    "path": "/v1/chat/completions",
+                    "body": body,
+                }
+            )
         finally:
             self.client.m, self.deadline_s = self.m, DEADLINE_S
         rec = {"tag": tag, "request_sha256": key}
@@ -238,8 +273,13 @@ class QwenBrain:
             rec["error"] = "no reply before the deadline"
             raise ModelError(rec["error"])
         msg = row["reply"]["choices"][0]["message"]
-        rec.update(recorded=recorded, latency_s=row.get("latency_s"), usage=row["reply"].get("usage"),
-                   thoughts=msg.get("reasoning_content"), content=msg.get("content"))
+        rec.update(
+            recorded=recorded,
+            latency_s=row.get("latency_s"),
+            usage=row["reply"].get("usage"),
+            thoughts=msg.get("reasoning_content"),
+            content=msg.get("content"),
+        )
         return json.loads(msg["content"])
 
     def investigate(self, point: str, packet: dict) -> Investigation:
@@ -274,8 +314,13 @@ class QwenBrain:
             choice = Candidate(strategy=s, constraint=c)
         else:
             choice = Candidate(posture=a["choice"])
-        return Decision(choice=choice, evidence=tuple(dict.fromkeys(a["evidence"])), risk=a["risk"],
-                        mitigation=a["mitigation"], reason=a["reason"])
+        return Decision(
+            choice=choice,
+            evidence=tuple(dict.fromkeys(a["evidence"])),
+            risk=a["risk"],
+            mitigation=a["mitigation"],
+            reason=a["reason"],
+        )
 
     def decide(self, point: str, packet: dict, results: dict) -> Decision:
         sys_, user, schema = self._decide_request(point, packet, results)
@@ -285,10 +330,14 @@ class QwenBrain:
         """Amendment 1: one more decide call that sees its rejected answer and the reason."""
         sys_, user, schema = self._decide_request(point, packet, results)
         c = rejected.choice
-        prev = {"choice": f"{c.strategy}:{c.constraint}" if c.strategy else c.posture, "risk": rejected.risk,
-                "mitigation": rejected.mitigation}
+        prev = {
+            "choice": f"{c.strategy}:{c.constraint}" if c.strategy else c.posture,
+            "risk": rejected.risk,
+            "mitigation": rejected.mitigation,
+        }
         user += (
-            f"\n\nYour previous answer {json.dumps(prev)} was rejected: {why}.\n" + REPAIR_RULES[point]
+            f"\n\nYour previous answer {json.dumps(prev)} was rejected: {why}.\n"
+            + REPAIR_RULES[point]
             + "\nThe options listed above are all evaluated now. Answer again, consistently."
         )
         return self._decision(point, self._ask(sys_, user, schema, f"{point}_repair", REPAIR_VERSION))

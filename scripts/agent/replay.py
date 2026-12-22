@@ -21,16 +21,31 @@ def main() -> None:
     d, start, end, *names = sys.argv[1:]
     d = Path(d)
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    cmd = [sys.executable, str(REPO / "scripts/day_end_score.py"), "--out", str(d / "replay"), "--start", start,
-           "--end", end, "--paths", "mid_bid_rid", "--tier", "sv75_0.3", "--n-procs", "3"]
+    cmd = [
+        sys.executable,
+        str(REPO / "scripts/day_end_score.py"),
+        "--out",
+        str(d / "replay"),
+        "--start",
+        start,
+        "--end",
+        end,
+        "--paths",
+        "mid_bid_rid",
+        "--tier",
+        "sv75_0.3",
+        "--n-procs",
+        "3",
+    ]
     cmd += [f"plan:{n}={d / f'{n}_plan.parquet'}" for n in names]
     subprocess.run(cmd, cwd=REPO, env=env, check=True, stdout=subprocess.DEVNULL)
     from bess.delivery.ledger import ledger, mark_of, net
 
     rep = pl.read_parquet(d / "replay/replay.parquet")
     mark = mark_of(pl.read_parquet(BESS / "results/three_market/replay.parquet", columns=["day", "mean_price"]))
-    x = net(ledger(rep, d / "replay/plans", mark), k=0.0).select("day", pl.col("plan").alias("policy"),
-                                                                  pl.col("net_eur").alias("net"))
+    x = net(ledger(rep, d / "replay/plans", mark), k=0.0).select(
+        "day", pl.col("plan").alias("policy"), pl.col("net_eur").alias("net")
+    )
     x.write_parquet(d / "net.parquet")
     print(x.group_by("policy").agg(pl.col("net").mean(), pl.len()).sort("policy"))
 

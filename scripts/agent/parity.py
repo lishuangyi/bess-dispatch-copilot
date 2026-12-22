@@ -1,6 +1,6 @@
 """Phase 8 acceptance check 1: fixed strategies through the plant reproduce the research chains (bess's interpreter).
 
-    ~/code/BESS/.venv/bin/python scripts/agent/parity.py 2025-01-01 2025-01-31 S1 S2 S3 S5
+~/code/BESS/.venv/bin/python scripts/agent/parity.py 2025-01-01 2025-01-31 S1 S2 S3 S5
 """
 
 import sys

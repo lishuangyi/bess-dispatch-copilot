@@ -19,7 +19,11 @@ class PlantClient:
     def __init__(self, start: str, end: str, fill: float = 0.0, info_time: str = "12:00"):
         self.p = subprocess.Popen(
             [BESS_PYTHON, str(REPO / "scripts/agent/plant.py")],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, cwd=REPO,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            cwd=REPO,
             env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         )
         r = self._send({"start": start, "end": end, "fill": fill, "info_time": info_time})

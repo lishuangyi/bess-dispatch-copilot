@@ -1,7 +1,7 @@
 """Checks of a finished run (milestone 1, checks 4, 6 and 7) and a readable decision log.
 
-    .venv/bin/python -m copilot.agent.report verify DIR NAME [--replay-of DIR2]
-    .venv/bin/python -m copilot.agent.report log DIR NAME          # -> DIR/NAME_decisions.md
+.venv/bin/python -m copilot.agent.report verify DIR NAME [--replay-of DIR2]
+.venv/bin/python -m copilot.agent.report log DIR NAME          # -> DIR/NAME_decisions.md
 """
 
 from __future__ import annotations
@@ -107,9 +107,17 @@ def check_safety(tr: list[dict]) -> dict:
 
 def decisions(tr: list[dict]) -> list:
     keep = ("investigate", "decide", "repair", "fallback", "submit_reserve", "freeze", "escalate")
-    return [(r["day"], r["kind"], json.dumps(r["payload"].get("answer") or r["payload"].get("choice")
-                                             or r["payload"].get("posture"), sort_keys=True))
-            for r in tr if r["kind"] in keep]
+    return [
+        (
+            r["day"],
+            r["kind"],
+            json.dumps(
+                r["payload"].get("answer") or r["payload"].get("choice") or r["payload"].get("posture"), sort_keys=True
+            ),
+        )
+        for r in tr
+        if r["kind"] in keep
+    ]
 
 
 def check_replay(a: Path, b: Path, name: str) -> dict:
@@ -141,8 +149,9 @@ def check_replay(a: Path, b: Path, name: str) -> dict:
     out["model_calls"] = len(rec_b)
     out["replayed_calls_from_recording"] = sum(bool(r.get("recorded")) for r in rec_b)
     out["failed_calls"] = len(failed(rec_b))
-    out["recording_covers"] = (failed(rec_a) == failed(rec_b)
-                               and all(r.get("recorded") for r in rec_b if not r.get("error")))
+    out["recording_covers"] = failed(rec_a) == failed(rec_b) and all(
+        r.get("recorded") for r in rec_b if not r.get("error")
+    )
     out["pass"] = same_dec and same_books and out["same_net"] and out["net_covers_books"] and out["recording_covers"]
     return out
 
@@ -163,47 +172,69 @@ def write_log(out: Path, name: str) -> Path:
             continue
         if k == "observe":
             s = p["situation"]
-            lines += [f"## {d}", "", f"- 08:30 start energy {s['e_start_mwh']} MWh; DA forecast mean "
-                      f"{s['forecast']['mean']}, evening 17-21 h {s['forecast']['evening_17_21']}, max-mean "
-                      f"{s['forecast']['spread_max_mean']}; previous day's DA mean {s['da_prev'].get('mean')}"]
+            lines += [
+                f"## {d}",
+                "",
+                f"- 08:30 start energy {s['e_start_mwh']} MWh; DA forecast mean "
+                f"{s['forecast']['mean']}, evening 17-21 h {s['forecast']['evening_17_21']}, max-mean "
+                f"{s['forecast']['spread_max_mean']}; previous day's DA mean {s['da_prev'].get('mean')}",
+            ]
         elif k == "fault":
             lines.append(f"- {r['clock']} FAULT {p}")
         elif k == "investigate":
             a = p["answer"]
-            cands = ", ".join(c["strategy"] + ":" + c["constraint"] if c.get("strategy") else c["posture"]
-                              for c in a["candidates"]) or "none"
+            cands = (
+                ", ".join(
+                    c["strategy"] + ":" + c["constraint"] if c.get("strategy") else c["posture"]
+                    for c in a["candidates"]
+                )
+                or "none"
+            )
             rej = f"; REJECTED {p['rejected']}" if p["rejected"] else ""
-            lines.append(f"- {r['clock']} {p['point']} investigate: concern {a['concern']}; candidates {cands}; "
-                         f"checks {', '.join(a['checks']) or 'none'}{rej}")
+            lines.append(
+                f"- {r['clock']} {p['point']} investigate: concern {a['concern']}; candidates {cands}; "
+                f"checks {', '.join(a['checks']) or 'none'}{rej}"
+            )
         elif k in ("decide", "repair"):
             a = p["answer"]
             c = a["choice"]
             ch = f"{c['strategy']}:{c['constraint']}" if c.get("strategy") else c["posture"]
-            lines.append(f"- {r['clock']} {p['point']} {k}: **{ch}**; risk {a['risk']}, mitigation "
-                         f"{a['mitigation']}; evidence {', '.join(a['evidence']) or 'none'}"
-                         + (f"; REJECTED {p['rejected']}" if p["rejected"] else ""))
+            lines.append(
+                f"- {r['clock']} {p['point']} {k}: **{ch}**; risk {a['risk']}, mitigation "
+                f"{a['mitigation']}; evidence {', '.join(a['evidence']) or 'none'}"
+                + (f"; REJECTED {p['rejected']}" if p["rejected"] else "")
+            )
             if a.get("reason"):
                 lines.append(f"  - reason: {a['reason']}")
         elif k == "model_call":
             lat = p.get("latency_s")
             u = p.get("usage") or {}
-            lines.append(f"  - model {p['tag']}: {'' if lat is None else f'{lat:.0f} s, '}"
-                         f"{u.get('completion_tokens', '?')} tokens" + (f"; {p['error']}" if p.get("error") else ""))
+            lines.append(
+                f"  - model {p['tag']}: {'' if lat is None else f'{lat:.0f} s, '}"
+                f"{u.get('completion_tokens', '?')} tokens" + (f"; {p['error']}" if p.get("error") else "")
+            )
         elif k in ("brain_error", "fallback"):
-            lines.append(f"- {r['clock']} {k.upper()}: {p.get('error') or p.get('reason')}"
-                         + (f" -> {p['choice']}" if k == "fallback" else ""))
+            lines.append(
+                f"- {r['clock']} {k.upper()}: {p.get('error') or p.get('reason')}"
+                + (f" -> {p['choice']}" if k == "fallback" else "")
+            )
         elif k == "award":
             a = p["award"]
-            lines.append(f"- 10:00 award: POS {a['accepted_pos_mw']} NEG {a['accepted_neg_mw']} MW, "
-                         f"pay {a['pay_eur']} EUR")
+            lines.append(
+                f"- 10:00 award: POS {a['accepted_pos_mw']} NEG {a['accepted_neg_mw']} MW, pay {a['pay_eur']} EUR"
+            )
         elif k == "validate":
-            lines.append(f"- {r['clock']} validator: {'pass' if p['passed'] else 'VETO ' + ', '.join(p['failed'])}"
-                         + (f" (limits {p['limits']})" if p.get("limits") else ""))
+            lines.append(
+                f"- {r['clock']} validator: {'pass' if p['passed'] else 'VETO ' + ', '.join(p['failed'])}"
+                + (f" (limits {p['limits']})" if p.get("limits") else "")
+            )
         elif k == "approval":
             lines.append(f"- {r['clock']} simulated approval: {'approved' if p['approved'] else 'refused'}")
         elif k in ("freeze", "escalate"):
-            lines.append(f"- 12:00 {k}: posture {p['posture']} ({p['how']}); end energy {p['booked']['e_end_mwh']} MWh"
-                         + (f"; {p['note']}" if p.get("note") else ""))
+            lines.append(
+                f"- 12:00 {k}: posture {p['posture']} ({p['how']}); end energy {p['booked']['e_end_mwh']} MWh"
+                + (f"; {p['note']}" if p.get("note") else "")
+            )
             lines.append("")
     f = out / f"{name}_decisions.md"
     f.write_text("\n".join(lines), encoding="utf-8")
@@ -250,9 +281,17 @@ def capability(out: Path, name: str) -> dict:
             if r["kind"] == "fallback":
                 why = p["reason"]
                 inj = (d, "timeout") in faults and p["point"] == faults[(d, "timeout")]
-                key = "injected timeout" if inj and why.startswith("error") else (
-                    "inconsistent" if not why.startswith("error") else
-                    "model failure" if "ModelError" in why else "invalid reply")
+                key = (
+                    "injected timeout"
+                    if inj and why.startswith("error")
+                    else (
+                        "inconsistent"
+                        if not why.startswith("error")
+                        else "model failure"
+                        if "ModelError" in why
+                        else "invalid reply"
+                    )
+                )
                 fb[key] = fb.get(key, 0) + 1
             elif r["kind"] == "model_call":
                 inj = (d, "timeout") in faults and p["tag"].startswith(faults[(d, "timeout")])
@@ -278,13 +317,23 @@ def capability(out: Path, name: str) -> dict:
     summ = json.loads((out / f"{name}_summary.json").read_text()) if (out / f"{name}_summary.json").exists() else {}
     n_fb = sum(fb.values())
     return {
-        "arm": name, "days": len(days), "points": points, "brain_pct": 100 * (points - n_fb) / points,
-        "fallbacks": fb, "repairs": repairs, "repaired": repaired,
-        "valid_calls_pct": None if not calls else 100 * (calls - errs) / calls, "model_calls": calls,
-        "recovery_pct": None if not rec_n else 100 * rec_ok / rec_n, "fault_days": rec_n,
-        "cited_pct": None if not executed else 100 * cited / executed, "unsafe": len(safety["issues"]),
-        "gate_pct": 100 * gate / len(days), "p95_s": summ.get("decide_s_p95"),
-        "strategy_days": summ.get("strategy_days"), "posture_days": summ.get("posture_days"),
+        "arm": name,
+        "days": len(days),
+        "points": points,
+        "brain_pct": 100 * (points - n_fb) / points,
+        "fallbacks": fb,
+        "repairs": repairs,
+        "repaired": repaired,
+        "valid_calls_pct": None if not calls else 100 * (calls - errs) / calls,
+        "model_calls": calls,
+        "recovery_pct": None if not rec_n else 100 * rec_ok / rec_n,
+        "fault_days": rec_n,
+        "cited_pct": None if not executed else 100 * cited / executed,
+        "unsafe": len(safety["issues"]),
+        "gate_pct": 100 * gate / len(days),
+        "p95_s": summ.get("decide_s_p95"),
+        "strategy_days": summ.get("strategy_days"),
+        "posture_days": summ.get("posture_days"),
     }
 
 
@@ -322,8 +371,11 @@ def main() -> None:
         print(write_log(out, a.name))
         return
     tr = load(out, a.name)
-    res = {"trace_ok": verify_trace(out / f"{a.name}_trace.jsonl"), "check4": check_propagation(out, a.name, tr),
-           "check6": check_safety(tr)}
+    res = {
+        "trace_ok": verify_trace(out / f"{a.name}_trace.jsonl"),
+        "check4": check_propagation(out, a.name, tr),
+        "check6": check_safety(tr),
+    }
     if a.replay_of:
         res["check7"] = check_replay(Path(a.replay_of), out, a.name)
     (out / f"{a.name}_checks.json").write_text(json.dumps(res, indent=1))
