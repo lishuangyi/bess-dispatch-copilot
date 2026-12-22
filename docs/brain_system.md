@@ -311,3 +311,8 @@ Phase 3 candidates (noted, not started; each to be registered first):
 3. A derate sized so that re-planning is feasible, to test recovery.
 4. More than one optional check at the capacity point, so tool selection is informative.
 5. Memory, the FCR share and the duty nodes, as already planned.
+
+## Note, 2026-12-22
+
+The owner widened the model rule above: no Claude Opus model of any version is used for experiment runs (the registered
+text names Opus 5.5). Haiku 5.5 stays allowed as a comparison arm only. No registered result changes.

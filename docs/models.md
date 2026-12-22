@@ -1,6 +1,8 @@
 # Local models
 
-No API model is used. Every model runs on the local GPU (a 6 GB RTX 2060 here). Replies are recorded, so the
+The copilot and its brain use no API model: both run on the local GPU (a 6 GB RTX 2060 here). The one exception in
+the repository is a comparison arm of experiment 7b, which called Claude Haiku 5.5
+([operator_audit_experiment.md](operator_audit_experiment.md)). Replies are recorded, so the
 recorded runs replay without a GPU.
 
 | Key | Use | Backend | Pin |
@@ -12,8 +14,8 @@ recorded runs replay without a GPU.
 ## The llama-server for sealed runs
 
 The GGUF is the text part of Ollama's Qwen3.5-4B Q4_K_M file. The vision tower and MTP head are dropped, because
-upstream llama.cpp does not load Ollama's combined file. It is produced by a local conversion script that is not
-part of this repository. The SHA-256 is pinned in `configs/site_battery.yaml`.
+upstream llama.cpp does not load Ollama's combined file. It is produced by
+`tools/ollama_to_textgguf.py`. The SHA-256 is pinned in `configs/site_battery.yaml`.
 
 The server runs with:
 
