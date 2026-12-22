@@ -123,6 +123,18 @@ answers on the same days; latency and GPU time.
 label moves it. **What it cannot show:** any P&L effect (the daily difference has a standard deviation of 79 EUR, so 72 states
 give a standard error of about 9 EUR/day), or good judgement: a model that always picks S1 passes G3.
 
+## Clarifications before the run (2026-12-22, after the smoke test, before any sampled state)
+
+The smoke test (2025-03-10, 2026-04-10; 9 calls) ran end to end: about 45 s per call, books equal to phase 2's rules arm, replay
+identical. One of the two P2 first answers passed the checker; the other named a mitigation its choice did not contain and a
+card that did not favour the side it was cited for. **No wording was changed because of it.** Settled now:
+
+1. A card comparison uses the values as shown to the model (one decimal), so the checker never contradicts what the model reads.
+2. `evidence_for` and `evidence_against` are sets; a repeated card is not an error.
+3. If the investigate call fails, P1 and P2 take the rule's choice and P3 is missing. An unparsable reply is not repaired.
+4. In G3 a state counts once, whether P2, P3 or both are missing.
+5. The accepted-risk requirement of G4 is checked by the unit test, not by the report.
+
 ## Appendix: exact texts of `brain/2`
 
 `BASE` is the constant of `brain/1`, unchanged. `situation_text` is reused without the line about the previous day's option.
