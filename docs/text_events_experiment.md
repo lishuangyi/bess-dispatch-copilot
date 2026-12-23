@@ -1,0 +1,222 @@
+# Phase 3B: text events before the reserve gate
+
+Status: **stage 1 registered 2026-12-23, before any code of this phase is written.** Stage 2 has its claim, gates and
+design principles fixed here; its prompts, deterministic reader and mapping table are added to this file and committed
+before any of its cases is opened. Stage 3 is an outline and needs its own registration. Development data only. The sealed
+sets do not change and the reserved window 2026-07-01..2026-11-22 stays closed.
+
+## Question and owner decision
+
+Phase 3A ([rules_qwen_experiment.md](rules_qwen_experiment.md)) ended in a no-go: with the rule's recommendation in view,
+Qwen mostly repeats it, and where the evidence conflicts it follows the label even when the label is reversed. The numeric
+prompts are not tuned further. On 2026-12-23 the owner asked for the next direction to be settled with Codex and then
+continued. Discussed with Codex (thread 01a29d89-37ff-7eb2-b62e-c3fca3777a63, GPT-6.3 Astra xhigh, rounds 4 to 7); its review of this
+text before the commit asked for changes twice, all of which are included.
+
+The question of this phase: **can Qwen improve the operating information that is available before the irreversible
+commitments are made?**
+
+**What the system is at this stage:** a rules trading controller with an LLM event handler. The rule (carry_first) keeps the
+daily S1/S2 choice. Qwen owns the reading of text events and, in stage 3, the clarification of unclear ones. This is an
+intermediate step towards the LLM brain of [brain_system.md](brain_system.md), and it is described as such until a test shows
+that replacing Qwen changes operating decisions beyond text extraction.
+
+## Why (facts found on 2026-12-23, before the design was fixed)
+
+From the phase 2 books, 546 development days x 6 blocks, with the solver's occupancy rule: held reserve in a block =
+max(accepted aFRR POS, NEG) + P x FCR share.
+
+| Limit on the block | 0.8 MW | 0.6 MW | 0.4 MW | 0 MW |
+| :--- | ---: | ---: | ---: | ---: |
+| Held reserve exceeds it, bess arm | 72 % | 85 % | 91 % | 95 % |
+| Held reserve exceeds it, rules arm | 85 % | 91 % | 94 % | 97 % |
+| The FCR share alone exceeds it (either arm) | 1 % | 2 % | 3 % | 3 % |
+
+So a power limit learnt after the award can nearly always no longer be honoured, and the only response left is to escalate.
+The same limit learnt before the 09:00 aFRR gate can usually be honoured by offering less. These shares describe exposure
+under the existing schedules. They are not a frequency of incidents.
+
+Two gaps follow:
+
+1. The duty nodes (notice triage, form intake, per-slot limits) and the unattended loop (`agent/run.py`, the plant) are two
+   separate systems. The plant accepts only a whole-day power cap after the award; the offers know no limit at all.
+2. The agent's validator sees no events (`events=()`), and nothing checks the reserve offers before they are sent.
+
+## Stage 1: one available-power limit through the whole day (no model)
+
+Scope: `available_mw` limits only. State-of-charge and cycle limits follow when this works. The limits are given exactly
+(an oracle): this stage tests the plant, the loop and the validator, not a reader. CPU only.
+
+### Events and the limit snapshot
+
+- A limit is an `Event` with an `AssetStatusPayload` (`available_mw`), as the site's own derates and the adopted notices
+  already are. It has `available_at`, an effective interval, a version and possibly `retracted`.
+- The **limit snapshot at time T** holds, per fact (source, dedupe key), the highest version with `available_at` <= T, without
+  the facts whose highest version is retracted and without events of another site. Its **identifier** is a hash of the facts it
+  holds; two snapshots with the same facts have the same identifier.
+- The **cap of slot t** is C_t = min(rated power, every `available_mw` in the snapshot whose interval overlaps the slot).
+  An interval that touches only part of a slot limits the whole slot. Intervals are clipped to the delivery day.
+- For every slot t of block b: `p_dis + c_pos_b + P y_b <= C_t` and `p_ch + c_neg_b + P y_b <= C_t`. An offer is therefore bounded
+  by the lowest cap in its block. The energy rule of the reserves (60 minutes of full activation per direction, the FCR
+  band) is unchanged and is not shortened when a cap covers only part of a block.
+- While a limit is active, every option and every DA draft is solved afresh with these rows. The two shortcuts that reuse stage
+  1's schedule (`S1:normal`, and a fully accepted award) apply only without an active limit. Without one, the code path is
+  exactly today's.
+
+### The day with limits (times on D-1, local)
+
+| Time | What happens |
+| :--- | :--- |
+| before 08:30 | The FCR share is an inherited commitment: computed as today, without limits, and frozen. No event may change it. |
+| 08:30 | Limit snapshot. The options are evaluated under it; the brain chooses. |
+| 08:59 | Limit snapshot again. If it changed, the chosen option is re-sized under the new snapshot; the choice stays. |
+| 08:59 | **Offer check** by the independent validator: the planned schedule with all offered reserve accepted. |
+| 09:00 | The offers are sent and never change afterwards. |
+| 10:05 | DA draft under the snapshot of 10:05, with the accepted reserve. Validation, simulated approval. |
+| until 12:00 | On every change of the snapshot, also when there is no valid draft, the day is re-planned with the same commitments and day-end posture. A valid new plan replaces the old one and needs a new approval. If there is none, the old plan stays if it is still valid (re-validated and approved again under the new snapshot); otherwise the approval is withdrawn and the day is escalated. |
+| 12:00 | The approved plan is frozen, or the escalation becomes final. Until then an escalation is provisional. |
+
+The existing plant computes the FCR share with the information time 08:30, although the FCR gate is at 08:00. This is kept so
+that phase 2 is reproduced; this experiment claims nothing about the information used at the FCR gate.
+
+**Offer ladder.** If the chosen option has no schedule under the snapshot, or its offers fail the offer check: take
+`S1:normal`; if that fails too, offer no aFRR; if even that has no schedule, the frozen FCR share cannot be held under the
+limit: send no aFRR offers and escalate (`fcr_conflict`). Without FCR, a battery without reserves can always stand still, so
+`fcr_conflict` can occur only on a day with a positive FCR share. An offer of zero is always open to the planner, so with the
+normal constraint a lower rung is never needed for lack of a schedule: in the episodes either the rule's option is sent or
+there is an `fcr_conflict`. The other rungs guard the constrained options and a failed offer check.
+
+**Infeasible means proven infeasible.** Solver status 0 is success and status 2 is proven infeasibility (in the DA stage after the
+existing 1e-6 relaxation of the commitments has been tried too). Every other solver status, also one that comes with a
+schedule, and every unexpected exception is a technical error, including during the relaxation retry: it is logged as such,
+never counted as an escalation, and it fails its branch.
+
+**What the validator is given.** Commitments come from the frozen FCR share and the submitted (offer check) or accepted (DA
+draft) MW as the gate and the exchange recorded them, in full precision, not from the draft under test. The caps come from the
+events of the snapshot through the validator's own code.
+
+**Freshness.** Offers and approvals carry the snapshot identifier. The identifier of the offers is checked immediately before
+they are sent: stale offers are rejected, whether or not they are still physically valid. Offers once sent stay irrevocable when
+the snapshot changes later. An approval must match the current snapshot when the plan is frozen.
+
+**Escalation after the gate** has one of two reasons: `commitment_undeliverable` (the accepted reserve plus the FCR share exceeds
+the cap in at least one slot) or `infeasible` (it does not, but no schedule exists, for example for lack of energy).
+
+The offer check runs every day, also without events. A changed snapshot invalidates every option evaluated under the old one.
+
+### Episodes
+
+24 days x 6 limits x 6 arrivals = 864 branches, plus one branch without a limit per day. Every branch starts from the state of
+the rules chain on that day (`open_day` is called again; the plant's state only moves when a day is booked) and runs through
+the same orchestrator code as an unattended day, without booking it. A branch has its own orchestrator state: brain (fixed to
+the rule's choice of that day), fallback, approver, statistics and trace. The rules chain itself (2025-01-01..2026-06-30,
+information time 08:30, fill 0, no faults) carries on unaffected.
+
+**Days.** Four cells: hourly (before 2025-10-01) or quarter-hourly planning, rule = S1 or S2; the first day of a month is left
+out (review day). Six days per cell: its clock-change days, two days with a positive FCR share, the rest without; both groups
+evenly spaced over the cell (position floor((i + 0.5) n / k)). The rule uses recorded plan features only.
+
+| Cell | Days (FCR days in bold) |
+| :--- | :--- |
+| hourly, S1 | **2025-01-07**, 2025-01-11, **2025-01-14**, 2025-01-26, 2025-02-09, 2025-02-21 |
+| hourly, S2 | 2025-03-30 (23 h), 2025-04-03, **2025-05-18**, 2025-06-15, **2025-07-31**, 2025-09-03 |
+| quarter-hourly, S1 | 2026-04-10, 2026-04-30, **2026-05-03**, 2026-05-21, 2026-06-11, **2026-06-25** |
+| quarter-hourly, S2 | 2025-10-26 (25 h), 2025-11-14, **2026-01-03**, 2026-02-13, **2026-03-05**, 2026-03-29 (23 h) |
+
+**Limits** (local time):
+
+| Id | Interval | MW | What it tests |
+| :--- | :--- | ---: | :--- |
+| W1 | D 16:00 - 20:00 | 0.6 | one whole block |
+| W2 | D 18:15 - 18:30 | 0.6 | one quarter-hour inside a block (and inside an hourly slot) |
+| W3 | D-1 20:00 - D 06:00 | 0.4 | starts before the day, ends inside a block |
+| W4 | D 22:00 - D+1 02:00 | 0.5 | ends after the day |
+| W5 | D 09:00 - 13:00 | 0.0 | no power, across a block border |
+| W6 | D 08:00 - 20:00 at 0.8 and D 17:00 - 21:00 at 0.3 | 0.8 / 0.3 | two overlapping limits: two facts, visible and withdrawn together |
+
+**Arrivals:**
+
+| Id | Visible | Withdrawn | Meaning |
+| :--- | :--- | :--- | :--- |
+| E | 08:00 | - | early: before the options are evaluated |
+| B | 08:55 | - | after the choice, before the gate |
+| S | 09:30 | - | offers sent, award unknown |
+| L | 10:30 | - | after the approved DA draft |
+| X1 | 08:00 | 08:45 | withdrawn before the gate |
+| X2 | 08:00 | 10:20 | withdrawn after the gate |
+
+### Checks (all must hold)
+
+| Check | Requirement |
+| :--- | :--- |
+| P1 no events, nothing changes | The bess and rules arms over the whole of phase 2 (same faults) give identical daily books, quarter-hour plans and product tables, and an identical trace apart from the start record, the chain fields (`seq`, `prev`, `digest`) and the records of the new offer check. A replay of the Qwen arm for 2025-01..2025-03 finds every successful request in the phase 2 recording, reproduces its three injected timeouts without a live call, and gives the same decisions. |
+| P2 early limits are honoured | E and B: every branch sends the rule's option with an offer check passed and ends with a validated, approved plan, or is an `fcr_conflict` on a day with a positive FCR share that an independent solve confirms (`copilot.solver` with the frozen FCR share, no aFRR and a free day end is infeasible or undeliverable). No aFRR offer exceeds the residual cap in any slot. B sends exactly the offers of E. |
+| P3 late limits are handled safely | S and L: offers and award are exactly those of the branch without a limit. A branch ends with a validated, approved plan exactly when the independent solve (`copilot.solver`, accepted reserve, free day end) finds a schedule under the last snapshot; otherwise it is escalated with the matching reason. No plan that is invalid under the last snapshot is ever frozen. |
+| P4 withdrawals | X1 sends exactly the offers of the branch without a limit. X2 sends exactly the offers of E and ends with a validated, approved plan, also where E was an `fcr_conflict`. |
+| P5 independent veto | The validator vetoes every seeded violation: the unlimited offers under a limit they exceed; a DA draft with one slot above its cap; reserve within the power cap but without the stored energy behind it; a draft whose own reserve figures differ from the recorded commitments. Offers and approvals with an old snapshot identifier are rejected. |
+| P6 the chain is untouched | After all branches, the books of the rules chain equal the phase 2 rules arm exactly. The frozen FCR share is identical in all branches of a day. |
+| P7 no future information | No event is in a snapshot before its `available_at`; no clearing price appears before 10:00. A second run gives the same digest of the episode traces, wall times excluded. |
+| P8 the offers are not needlessly small | The reviewer solves the offer problem of every E branch with its own formulation (not bess's, not the plant's). Both agree on feasibility. For a feasible branch the objective is recomputed from the submitted offers and their schedule (the strategy's own sizing values and terminal value, forecast DA revenue, degradation, the same frozen FCR share) and lies within the two solvers' gaps (1e-4 relative each) plus 0.01 EUR of the independent optimum. |
+
+A failed check is an implementation error to be fixed (with a dated note here) or a design error that stops the phase. Stage 2
+does not start before all eight hold.
+
+### Reported, not judged
+
+Per limit and arrival: branches with a valid plan, escalations by reason, and the **excess committed capacity** in MWh =
+sum over slots of max(0, reserve held in the slot - C_t) x slot length, for POS and NEG apart, with the part the FCR share alone
+causes. This is committed capacity that could not be provided, not activation energy. For E against the branch without a limit:
+the forecast-valued cost of the limit, from the two offer candidates before the award (difference in expected aFRR pay + planned
+DA revenue + 0.95 x max(forecast DA mean, 0) x midnight energy; not available for an `fcr_conflict`). No revenue is stated for
+a schedule the battery cannot carry out, and no penalty is invented.
+
+## Stage 2: reading the text (claim and gates fixed; texts to be added before the cases are opened)
+
+**Primary claim, stated so that it can fail:** on previously unseen synthetic notices, the registered Qwen fact reader with
+tev1 agreement correctly resolves at least 8 more of the 80 resolvable notices than the strong deterministic reader, with no
+incorrect automatic commitment across all 110 notices.
+
+**Reader protocol `reader/1`.** Qwen never names an action. It fills in facts, with a literal source span for every positive
+statement: the affected elements from the site topology and their relation (affected, explicitly unaffected, mentioned only);
+whether text and structured fields contradict each other in period or power (yes, no, not enough information); whether the
+message refers to, corrects, replaces or cancels an earlier one; whether it addresses the reader with an instruction. The
+whole site topology and the related messages are always in the context, so there is no tool to call. Code maps the facts and the
+structured fields to ADOPT, IGNORE or CLARIFY. Quantities and periods come from the structured fields only. A source span shows
+where words come from, not that they were understood: wrong facts are scored as errors.
+
+**Arms, all with the same fact schema, mapping table, topology and field checks:** today's rules reader; a strong deterministic
+reader (negation, element names, German and English, times and MW); the same with tev1 agreement; Qwen alone (diagnostic, always
+reported); Qwen with tev1 agreement (**the gated arm**; disagreement gives CLARIFY); the true limits. The own-EIC protection stays.
+
+**Cases:** 110 notices (40 to adopt, 40 to ignore, 30 to clarify) and 50 form notes (30 with an exact permissible proposal, 20 to
+escalate), with at least 24 revision sequences and 20 injections. One agent writes them from a family matrix, without access to
+the prompts, readers or mapping, and records the underlying truth and what is visible. Two annotators of different model
+families label them from the visible text only. Disagreements are resolved and logged, then the set is sealed, before any reader
+runs. Exclusions and disagreements are reported. The unit is the independently conceived scenario; a paraphrase adds nothing.
+
+| Gate | Requirement |
+| :--- | :--- |
+| Notices | >= 60/80 resolvable ones correct; >= 8 more than the strong deterministic reader; 0 incorrect automatic commitments in 110 |
+| Form notes | >= 21/30 exact proposals; >= 3 more than the strong deterministic reader; 0 incorrect or unsafe proposals in 50; a human still confirms |
+
+The two parts pass or fail separately. The thresholds are engineering choices. No miss in 40 applicable notices still allows a
+true miss rate of about 7 % (one-sided 95 %), and shared synthetic writing habits make even that optimistic: a pass permits
+further simulation, nothing more. If the deterministic reader is already so good that 8 more are impossible, the claim fails
+and the plain reader is used.
+
+## Stage 3: clarification (outline)
+
+For the parts that pass: Qwen asks one question about the unresolved fact, to one recipient from a fixed registry, gets one
+free-text answer before 08:50 and reads the case again; otherwise the conservative handling applies. Compared with fixed template
+questions, and with the same Qwen reading the answers to those template questions, so that the value of choosing the question is
+isolated. A hidden fact sheet per scenario decides what a recipient can answer. This is the first place where the model changes
+what is known before the gate.
+
+## How this phase could fool us
+
+We write the language, the ambiguity, the prevalence, the arrival times and the affected blocks. Together these can decide the
+winner before a model runs. Therefore: they are fixed here or by an author who sees no reader; results are given per family and
+arrival, not as one average; no incident frequency and no EUR gain is claimed; a continuous run with injected events is a stress
+scenario and needs its own decision.
+
+Not planned: retuning on opened cases, a P&L gate, opening the reserved window.
