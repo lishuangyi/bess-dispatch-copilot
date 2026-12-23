@@ -106,6 +106,7 @@ class Orchestrator:
         self.calls_log = calls_log
         self.feed = feed or LimitFeed()
         self.snap = NO_LIMITS  # the limits the plant works under
+        self.limited = False  # whether any limit event concerns the day
         self.dt_h = None  # slot length of the day, known once a limit is set
         self.incumbent: str | None = None
         self.warm = False
@@ -155,13 +156,15 @@ class Orchestrator:
             # if nothing has a schedule under the limits known now, the choice stands: the ladder decides at 08:59
             return res, {k for k, v in cands.items() if v.get("feasible", True)} or set(cands)
         prev = {}
-        for p in ["as_planned", *[c.posture for c in inv.candidates if c.posture != "as_planned"]]:
+        asked = ["as_planned", *[c.posture for c in inv.candidates if c.posture != "as_planned"]]
+        for p in asked:
             try:
                 d = self._tool(day, "10:03", "plan_da", posture=p)
             except PlantInfeasible:
                 if not self.snap.facts:
                     raise
-                return {"plan_preview": {}}, set()  # no posture has a schedule under the limit
+                # no posture has a schedule under the limits known now; the choice stands, the plan is made at 10:05
+                return {"plan_preview": {}}, {f"posture:{x}" for x in asked}
             prev[p] = {k: d[k] for k in ("planned_da_eur_forecast", "planned_e_end_mwh", "reserves_relaxed")}
         res["plan_preview"] = prev
         return res, {f"posture:{p}" for p in prev}
@@ -270,7 +273,7 @@ class Orchestrator:
                     dec, why = self._repair(day, clock, point, packet, results, evaluated, dec, why, brain, st)
         except Exception as e:  # noqa: BLE001  (a failing brain takes the fallback, logged)
             self._flush_calls(day, clock)
-            if self.snap.facts and isinstance(e, PlantError) and not isinstance(e, PlantInfeasible):
+            if self.limited and isinstance(e, PlantError) and not isinstance(e, PlantInfeasible):
                 raise self._fault(day, clock, e) from e
             why = f"error: {type(e).__name__}: {str(e)[-300:]}"
             self.trace(day, clock, "brain_error", point=point, error=why)
@@ -519,7 +522,7 @@ class Orchestrator:
         starts it afresh (the matched branches of phase 3B)."""
         warm = self.warm = d < self.start
         brain = self.fallback if warm else self.brain
-        limited = self.feed.concerns(dt.date.fromisoformat(d))
+        limited = self.limited = self.feed.concerns(dt.date.fromisoformat(d))
         if limited and (d, "derate") in self.faults:
             raise ValueError(f"{d}: an injected derate and limit events on one day")
         self.snap = NO_LIMITS  # opening the day clears the plant's limits

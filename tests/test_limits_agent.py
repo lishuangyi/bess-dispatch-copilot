@@ -318,12 +318,83 @@ def test_ladder_after_a_failed_offer_check(tmp_path):
     assert got == [("S2:normal", False), ("S1:normal", False), ("S0:normal", True)] and plant.sent == [0.0] * 6
 
 
+def test_no_fallback_when_no_posture_has_a_schedule(tmp_path):
+    tr, _, _ = one_day(tmp_path, [event(at="09:30")])
+    assert final(tr) == ("escalate", "commitment_undeliverable") and not kinds(tr, "fallback", "brain_error")
+
+
 @pytest.mark.parametrize("op", ["candidates", "offer", "plan_da"])
 def test_a_solver_fault_is_not_an_escalation(tmp_path, op):
     with pytest.raises(TechnicalError):
         one_day(tmp_path, [event()], broken={op: PlantError("SolverFault: status=1 time limit")})
     tr = [json.loads(x) for x in (tmp_path / "t.jsonl").read_text().splitlines()]
     assert kinds(tr, "technical_error") and not kinds(tr, "escalate", "freeze", "provisional_escalation")
+
+
+def test_a_plant_fault_after_a_withdrawal_is_technical_too(tmp_path):
+    """No limit is active any more at 10:02, but the day still is one with limits."""
+    ev = [event(), event(at="08:45", version=2, retracted=True)]
+    with pytest.raises(TechnicalError):
+        one_day(tmp_path, ev, broken={"plan_da": PlantError("unreadable plant answer")})
+
+
+class Pipe:
+    """The plant's end of the channel, with canned answer lines."""
+
+    def __init__(self, *lines):
+        self.lines, self.sent, self.stdin, self.stdout = list(lines), [], self, self
+
+    def write(self, text):
+        self.sent.append(json.loads(text))
+
+    def flush(self):
+        pass
+
+    def readline(self):
+        return self.lines.pop(0) if self.lines else ""
+
+
+def client(*lines):
+    from copilot.agent.plant import PlantClient
+
+    c = PlantClient.__new__(PlantClient)
+    c.p, c.n, c.broken = Pipe(*lines), 0, None
+    return c
+
+
+def test_the_channel_accepts_only_the_answer_to_its_request():
+    c = client('{"id": 1, "ok": true, "out": {"x": 1}}\n', '{"id": 2, "ok": false, "kind": "infeasible"}\n')
+    assert c.call("a", k=1) == {"x": 1} and c.p.sent == [{"op": "a", "k": 1, "id": 1}]
+    with pytest.raises(PlantInfeasible):
+        c.call("b")
+    assert c.broken is None  # an error answer does not spoil the channel
+
+
+@pytest.mark.parametrize(
+    "line", ["HighsMipSolverData::transformNewIntegerFeasibleSolution\n", '{"id": 7, "ok": true}\n', ""]
+)
+def test_a_spoiled_channel_stays_closed(line):
+    c = client(line, '{"id": 1, "ok": true, "out": {}}\n', '{"id": 2, "ok": true, "out": {}}\n')
+    for _ in range(2):
+        with pytest.raises(PlantError) as e:
+            c.call("a")
+        assert not isinstance(e.value, PlantInfeasible)
+    assert len(c.p.sent) == 1  # nothing is sent after the first fault
+
+
+@pytest.mark.local_data
+@pytest.mark.skipif("BESS_ARTIFACT_ROOT" not in os.environ, reason="needs bess's interpreter")
+def test_native_prints_do_not_reach_the_answers():
+    import subprocess
+
+    from copilot.agent.plant import BESS_PYTHON, REPO
+
+    code = (
+        "import os, sys; sys.path.insert(0, 'scripts/agent'); import plant; out = plant.answer_channel(); "
+        "os.write(1, b'native\\n'); print('python', flush=True); out.write('answer\\n'); out.flush()"
+    )
+    r = subprocess.run([BESS_PYTHON, "-c", code], cwd=REPO, capture_output=True, text=True, check=True)
+    assert r.stdout == "answer\n" and "native" in r.stderr and "python" in r.stderr
 
 
 def test_an_escalated_day_cannot_be_booked(tmp_path):

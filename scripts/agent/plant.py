@@ -20,7 +20,8 @@ Power limits (docs/text_events_experiment.md, stage 1), all of them optional; wi
     {"op": "submit_none"}                               -> no aFRR offer at all
     {"op": "commitments"}                               -> FCR share, sent and accepted MW in full precision
 
-An error answer carries kind "infeasible" (the solver proved that no schedule exists) or "error" (anything else).
+An error answer carries kind "infeasible" (the solver proved that no schedule exists) or "error" (anything else). Every
+answer repeats the "id" of its request.
 
 Each day mirrors scripts/research/plans.run_chain step for step (stage 1 bess, stage 1b re-sizing with the strategy's
 sizing value and terminal value, acceptance quote <= marginal x (1 - fill), stage 2 DA re-solve), so a fixed strategy
@@ -37,6 +38,7 @@ import dataclasses
 import datetime as dt
 import importlib.util
 import json
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -727,17 +729,31 @@ class Plant:
         return {"files": [str(o / f"{tag}.parquet"), str(o / f"{tag}_daily.parquet")]}
 
 
+def answer_channel():
+    """The stream of the answers. Native code (HiGHS) may print to file descriptor 1, so the answers get a private copy
+    of it, and descriptor 1 is pointed at stderr."""
+    out = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+    return out
+
+
 def main() -> None:
+    channel = answer_channel()
+
+    def answer(**kw) -> None:
+        channel.write(json.dumps(kw, default=float) + "\n")
+        channel.flush()
+
     init = json.loads(sys.stdin.readline())
     try:
         p = Plant(init["start"], init["end"], init.get("fill", 0.0), init.get("info_time", "12:00"))
-        print(json.dumps({"ok": True, "version": VERSION, "days": sorted(str(d) for d in p.days)}), flush=True)
+        answer(id=init.get("id"), ok=True, version=VERSION, days=sorted(str(d) for d in p.days))
     except Exception:
-        print(json.dumps({"ok": False, "error": traceback.format_exc(limit=4)}), flush=True)
+        answer(id=init.get("id"), ok=False, error=traceback.format_exc(limit=4))
         return
     for line in sys.stdin:
         req = json.loads(line)
-        op = req.pop("op")
+        op, n = req.pop("op"), req.pop("id", None)
         try:
             fn = {
                 "open_day": p.open_day,
@@ -754,10 +770,10 @@ def main() -> None:
                 "close_day": p.close_day,
                 "finish": p.finish,
             }[op]
-            print(json.dumps({"ok": True, "out": fn(**req)}, default=float), flush=True)
+            answer(id=n, ok=True, out=fn(**req))
         except Exception as e:
             kind = "infeasible" if isinstance(e, RuntimeError) and proven_infeasible(e) else "error"
-            print(json.dumps({"ok": False, "kind": kind, "error": traceback.format_exc(limit=4)}), flush=True)
+            answer(id=n, ok=False, kind=kind, error=traceback.format_exc(limit=4))
 
 
 if __name__ == "__main__":

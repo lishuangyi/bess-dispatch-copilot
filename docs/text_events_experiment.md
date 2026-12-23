@@ -191,6 +191,24 @@ limit, day or tolerance was changed.
    (`scripts/agent/offer_optimum.py`) has the same author as the plant changes. Its independence is that of the formulation
    (scipy's MILP written from the validator's rules, no energy variables), not of the author.
 
+### Run 1 (2026-12-23, commit c735e70): stopped by a technical error, not evaluated
+
+P1 passed. The episodes stopped in one of the four shards at 2026-01-03, W6, L: the solver library (HiGHS) printed debug lines
+to the standard output that carries the plant's answers, and the orchestrator read them as answers. 812 of the 888 branch
+files existed; the report was not run. The runner's counts of these partial branches (outcomes, reasons, excess MWh) were seen
+before the fix. The traces of phases 2 and 3A contain no such error.
+
+Fixed before run 2, without a change to any rule, limit, day, check or tolerance:
+
+1. The answers have a channel of their own that native prints cannot reach; every answer repeats the number of its request; after
+   an unreadable or foreign answer the client refuses every further call.
+2. A plant fault at a decision point of a day with limits is a technical error also while no limit is active. Before, the first
+   unreadable answer was logged as a failure of the brain and took the fallback, against the registered rule.
+3. If no day-end posture has a schedule at 10:02, the brain's choice stands (as in clarification 1). Before, 161 branches logged
+   a fallback to the same posture. The plan is made at 10:05 either way.
+
+Because the plant and the orchestrator changed, run 2 repeats everything, P1 included.
+
 ## Stage 2: reading the text (claim and gates fixed; texts to be added before the cases are opened)
 
 **Primary claim, stated so that it can fail:** on previously unseen synthetic notices, the registered Qwen fact reader with
