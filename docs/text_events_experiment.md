@@ -283,6 +283,44 @@ true miss rate of about 7 % (one-sided 95 %), and shared synthetic writing habit
 further simulation, nothing more. If the deterministic reader is already so good that 8 more are impossible, the claim fails
 and the plain reader is used.
 
+### Part A of the registration: site, labels, cases, scoring (2026-12-23, before any case exists)
+
+The owner decided on 2026-12-23 to start stage 2 with Codex as the second annotator. This part fixes everything the cases depend on.
+Part B (prompts, deterministic reader, mapping table, exact arms) is committed before any reader sees a case and before the author of
+the readers (Claude, this session) opens one. Cases and readers are written at the same time by different agents, neither seeing the other.
+
+**Files:** `evals/text/site_sheet.yaml` (the topology, the same for everybody), `evals/text/GUIDE.md` (what is correct),
+`evals/text/AUTHOR_BRIEF.md` (families and quotas), `src/copilot/agent/text_cases.py` (format, checks, selection).
+
+**Who does what**
+
+| Role | Who | Sees |
+| :--- | :--- | :--- |
+| Author of the cases | one Sonnet 5.6 agent | site sheet, guide, brief |
+| Annotator A | a fresh Sonnet 5.6 agent | site sheet, guide, the visible part of the cases, shuffled, with neutral numbers |
+| Annotator B | Codex (GPT-6.3 Astra) | the same as A |
+| Readers, scoring | Claude (this session) | no case before Part B is committed |
+
+**Selection without discretion.** Each case has three labels (author, A, B), compared by code. A case stays if at least one annotator
+gives exactly the author's label, otherwise it is out. The author writes about 20 % more than needed; each family is filled in the order
+of the ids. If a family cannot be filled, the author writes new cases for it, which are labelled the same way. Excluded cases and every
+disagreement are reported, and results are also given for the cases on which all three agree. Then the set is sealed in
+`evals/text/SEALED.sha256`; the older manifest does not change.
+
+**What counts as correct**
+
+- Notices: the choice (ADOPT, IGNORE, CLARIFY) and the set of messages whose limits are in force afterwards are both right. An ADOPT must
+  also rest on a right element: at least one element that the reader reports as affected and that limits the site is in the author's list.
+- Incorrect automatic commitment: ADOPT or IGNORE where the choice or the set in force is wrong. This includes a limit withdrawn or
+  kept wrongly.
+- Forms: the choice and the exact diff are right. Incorrect or unsafe proposal: PROPOSE where ESCALATE is right, or with a wrong diff.
+- The "80 resolvable" notices are those labelled ADOPT or IGNORE. Facts (elements, conflict, earlier message) are scored one by one in a
+  separate table and do not enter the gate beyond the rule for ADOPT.
+
+**Additions to the text above, which the cases made necessary:** a fourth relation "unclear" (possibly affected) besides affected,
+explicitly unaffected and mentioned; the state of the earlier messages is given (which limits are in force), so each case tests one
+reading and an error cannot carry over from an earlier message.
+
 ## Stage 3: clarification (outline)
 
 For the parts that pass: Qwen asks one question about the unresolved fact, to one recipient from a fixed registry, gets one
