@@ -412,6 +412,52 @@ is better on new texts. During the tuning Qwen made 9 wrong commitments on notic
 see whether the answers repeat. A model call without a usable reply counts as CLARIFY or ESCALATE. If the run breaks for a technical
 reason, it is repeated after a fix that does not touch prompts, words, mapping or scoring, and this is noted here.
 
+### Result of stage 2 (2026-12-24, commit a62ea2a): both parts fail
+
+One run by a Sonnet 5.6 agent, 775 model calls, none without a usable reply; all 89 repeated requests gave the same answer. The report was
+reproduced from the recordings. The cases are now open and cannot be used for tuning and scoring again.
+
+| Gate | Required | `qwen+tev1` | `regex` | |
+| :--- | :--- | ---: | ---: | :--- |
+| Notices: resolvable ones right | >= 60 of 80 | 54 | 68 | fail |
+| Notices: more than the deterministic reader | >= 8 | -14 | | fail |
+| Notices: incorrect automatic commitments in 110 | 0 | 2 | 11 | fail |
+| Forms: exact proposals | >= 21 of 30 | 16 | 22 | fail |
+| Forms: more than the deterministic reader | >= 3 | -6 | | fail |
+| Forms: incorrect or unsafe proposals in 50 | 0 | 3 | 7 | fail |
+
+| Arm | Resolvable notices right | CLARIFY right | Wrong commitments | Form proposals right | ESCALATE right | Wrong proposals |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `old_rules` | 35/80 | 18/30 | 21 | 0/30 | 20/20 | 0 |
+| `regex` | 68/80 | 23/30 | 11 | 22/30 | 16/20 | 7 |
+| `regex+tev1` | 51/80 | 27/30 | 3 | 17/30 | 19/20 | 2 |
+| `qwen` | 67/80 | 29/30 | 3 | 17/30 | 20/20 | 3 |
+| `qwen+tev1` (gated) | 54/80 | 29/30 | 2 | 16/30 | 20/20 | 3 |
+
+tev1 alone makes 38 wrong commitments on the notices. Without the one case that is not unanimous, `qwen+tev1` has 54/79 and `regex` 67/79;
+the wrong commitments are the same. Facts (`regex` / `qwen`): affected elements 88 / 87 of 110, contradiction between text and fields 98 /
+104 of 110, relation to an earlier message 21 / 24 and 22 / 24.
+
+**Why the gated arm fails**
+
+- tev1's veto costs more than it saves: it turns 13 right decisions on notices into questions and stops one wrong commitment of three. On
+  the development cases it had stopped 9 of 9 earlier errors; that was too optimistic. With text that addresses the reader (I6) it
+  disagrees most: 5 of 6 right without it, 1 of 6 with it.
+- Two wrong commitments stay. C1-05: there are two batteries at Altdorf, and the message does not say which. A2-08: the battery's 20 kV bay is
+  read as the battery instead of T2; choice and limit are right, but the registered rule counts a wrong element as an error.
+- Forms: Qwen reports a value as missing although the note gives it (6 of its 10 needless escalations), and its three wrong proposals are a
+  wrong subtraction (90 minutes earlier), an extra change of the start, and a missed end on the next day. tev1 stops none of them.
+
+**After the fact, not registered.** Qwen alone and the deterministic reader are right about equally often on notices (96 and 91 of 110,
+paired p = 0.41), but they fail differently: Qwen commits wrongly in 3 cases, the deterministic reader in 11 (9 only the
+deterministic reader, 1 only Qwen, 2 both; p = 0.02). The deterministic reader mostly fails where the text leaves something open or contradicts a field
+in words that it does not know. Acting only when both readers agree gives 59/80 with 2 wrong commitments, so it does not pass either. This
+comparison was chosen after seeing the result; it is a reason for a new test, not evidence.
+
+**Consequence.** No reader is good enough to act on such texts without a person. The registered fallback (use the plain reader) was meant for a
+deterministic reader that is too good to beat; it is not, with 11 wrong commitments. Stage 3 was planned for the parts that pass, so it
+does not start. What comes next is the owner's decision.
+
 ## Stage 3: clarification (outline)
 
 For the parts that pass: Qwen asks one question about the unresolved fact, to one recipient from a fixed registry, gets one
