@@ -1,14 +1,18 @@
 """The independent validator on every DA draft of the plant, and the simulated approval service.
 
 The draft is converted to the copilot Plan and checked by copilot.validator.validate_plan (unchanged, no shared code
-with the solver) against a snapshot holding the released commitments and the start level. The battery is the vendored
-site battery; an operating constraint the brain chose (buffered SoC, cycle budget) tightens it.
+with the solver) against a snapshot holding the released commitments, the start level and the active limit events, from
+which the validator derives the caps itself. The battery is the vendored site battery; an operating constraint the brain
+chose (buffered SoC, cycle budget) tightens it.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from functools import cache
+from types import SimpleNamespace
+
+import numpy as np
 
 from copilot.hashing import sha256_obj
 from copilot.plan import BlockReserve, Plan, PlanSlot
@@ -23,7 +27,7 @@ from copilot.snapshot import (
     SnapshotContent,
     Stage,
 )
-from copilot.validator import ValidationResult, validate_plan
+from copilot.validator import ValidationResult, day_slots, derive_limits, slot_blocks, validate_plan
 
 CONSTRAINT_KEYS = ("soc_min", "soc_max", "max_cycles_per_day", "p_max_mw")
 MODEL_ID = "bess-xgb-gate"
@@ -35,7 +39,9 @@ def _site() -> tuple[SiteSettings, dict]:
     return s, load_yaml(s.battery_file)
 
 
-def to_plan(draft: dict) -> tuple[Plan, SnapshotContent]:
+def to_plan(draft: dict, commitments: dict | None = None, events: tuple = ()) -> tuple[Plan, SnapshotContent]:
+    """The draft as a Plan, and the snapshot it is checked against. `commitments` are the MW recorded at the gate or by
+    the exchange (fcr_share, pos_mw, neg_mw per block); without them the draft's own are taken, which checks nothing."""
     s, _ = _site()
     day = dt.date.fromisoformat(draft["day"])
     starts = [dt.datetime.fromtimestamp(ms / 1000, tz=dt.UTC) for ms in draft["starts_ms"]]
@@ -76,6 +82,11 @@ def to_plan(draft: dict) -> tuple[Plan, SnapshotContent]:
         e_mwh=tuple(draft["e_mwh"]),
         objective_da_eur=float(sum(f * (d - c) for f, c, d in zip(draft["forecast"], pc, pd_, strict=True)) * dt_h),
     )
+    com = commitments or {
+        "fcr_share": draft["fcr_share"],
+        "pos_mw": draft["afrr_pos_mw"],
+        "neg_mw": draft["afrr_neg_mw"],
+    }
     rel = ReserveResults(market="fcr", status="released")
     content = SnapshotContent(
         site_id=s.site_id,
@@ -88,18 +99,26 @@ def to_plan(draft: dict) -> tuple[Plan, SnapshotContent]:
         fcr_results=rel,
         afrr_results=ReserveResults(market="afrr", status="released"),
         commitments=tuple(
-            BlockCommitment(block=r.block, fcr_share=r.fcr_share, afrr_pos_mw=r.afrr_pos_mw, afrr_neg_mw=r.afrr_neg_mw)
-            for r in reserves
+            BlockCommitment(
+                block=b,
+                fcr_share=min(1.0, com["fcr_share"][b]),
+                afrr_pos_mw=com["pos_mw"][b],
+                afrr_neg_mw=com["neg_mw"][b],
+            )
+            for b in range(6)
         ),
         targets=PlanTargets(e_start_mwh=draft["e_start_mwh"]),
-        events=(),
+        events=events,
     )
     return plan, content
 
 
-def validate(draft: dict, limits: dict | None = None) -> tuple[ValidationResult, str]:
+def validate(
+    draft: dict, limits: dict | None = None, commitments: dict | None = None, events: tuple = ()
+) -> tuple[ValidationResult, str]:
     """Validate a draft against the site battery, tightened by the draft's operating constraint and by `limits`
-    (an asset event such as a derate, {"p_max_mw": 0.6}); tightening only, never loosening."""
+    (phase 2's whole-day derate, {"p_max_mw": 0.6}); tightening only, never loosening. `events` are the visible limit
+    events (VisibleEvent), `commitments` the recorded MW (see to_plan)."""
     s, bat = _site()
     bat = dict(bat)
     tight = dict(draft["battery"])
@@ -115,23 +134,48 @@ def validate(draft: dict, limits: dict | None = None) -> tuple[ValidationResult,
             bat[k] = min(bat[k], v)
         elif bat.get(k) is not None:
             bat[k] = min(bat[k], v)
-    plan, content = to_plan(draft)
+    plan, content = to_plan(draft, commitments, events)
     return validate_plan(plan, content, bat, s.validator, day_end="free", check_forecast=True), plan.sha256
+
+
+def held_above_cap(day: str, dt_h: float, commitments: dict, events: tuple) -> dict:
+    """Committed reserve above the available power, MW per slot, by direction and for the FCR share alone. The caps are
+    those the validator derives from the events."""
+    s, bat = _site()
+    starts = day_slots(dt.date.fromisoformat(day), dt_h)
+    p, blk = float(bat["p_max_mw"]), slot_blocks(starts)
+    caps = derive_limits(SimpleNamespace(events=events, site_id=s.site_id), starts, dt_h)["caps_mw"]
+    caps = np.full(len(starts), p) if caps is None else np.minimum(caps, p)
+    fcr = np.asarray(commitments["fcr_share"], float)[blk] * p
+    pos, neg = (np.asarray(commitments[k], float)[blk] for k in ("pos_mw", "neg_mw"))
+    return {k: np.maximum(0.0, v - caps) for k, v in (("pos", fcr + pos), ("neg", fcr + neg), ("fcr", fcr))}
 
 
 class SimulatedApprover:
     """Stands in for the human approver in unattended runs (labelled 'simulated' in every trace record).
 
-    It approves a draft only if the validator passed exactly this plan hash; anything else is refused."""
+    It approves a draft only if the validator passed exactly this plan hash under exactly this limit snapshot; anything
+    else is refused. `holds` is asked again when the plan is frozen: an approval under an older snapshot is stale."""
 
     label = "simulated_approval/1"
 
     def __init__(self):
-        self.passed: set[str] = set()
+        self.passed: set[tuple[str, str]] = set()
+        self.approved: set[tuple[str, str]] = set()
 
-    def register(self, plan_hash: str, result: ValidationResult) -> None:
+    def register(self, plan_hash: str, result: ValidationResult, snapshot_id: str = "") -> None:
         if result.passed:
-            self.passed.add(plan_hash)
+            self.passed.add((plan_hash, snapshot_id))
 
-    def approve(self, plan_hash: str) -> bool:
-        return plan_hash in self.passed
+    def approve(self, plan_hash: str, snapshot_id: str = "") -> bool:
+        ok = (plan_hash, snapshot_id) in self.passed
+        if ok:
+            self.approved.add((plan_hash, snapshot_id))
+        return ok
+
+    def withdraw(self, plan_hash: str) -> None:
+        self.passed = {k for k in self.passed if k[0] != plan_hash}
+        self.approved = {k for k in self.approved if k[0] != plan_hash}
+
+    def holds(self, plan_hash: str, snapshot_id: str = "") -> bool:
+        return (plan_hash, snapshot_id) in self.approved

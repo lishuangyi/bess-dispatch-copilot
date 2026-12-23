@@ -13,6 +13,15 @@ JSON request per line on stdin, one JSON answer per line on stdout:
     {"op": "close_day"}                                 -> books the day, carries the end energy
     {"op": "finish", "out": "/dir", "name": "x", "keep_from": "2025-01-01"} -> run_chain-format parquet files
 
+Power limits (docs/text_events_experiment.md, stage 1), all of them optional; without a limit a day runs as before:
+
+    {"op": "set_limits", "snapshot_id": "...", "windows": [{"start_ms": .., "end_ms": .., "available_mw": 0.6}]}
+    {"op": "offer", "sid": "S2", "constraint": "normal"} -> the offers in full precision and their planned schedule
+    {"op": "submit_none"}                               -> no aFRR offer at all
+    {"op": "commitments"}                               -> FCR share, sent and accepted MW in full precision
+
+An error answer carries kind "infeasible" (the solver proved that no schedule exists) or "error" (anything else).
+
 Each day mirrors scripts/research/plans.run_chain step for step (stage 1 bess, stage 1b re-sizing with the strategy's
 sizing value and terminal value, acceptance quote <= marginal x (1 - fill), stage 2 DA re-solve), so a fixed strategy
 reproduces the research chains exactly. The planner never sees the day's marginal prices or realised DA prices: they
@@ -43,8 +52,9 @@ import plans  # noqa: E402  (the research planner: contexts, parse, terminal_of,
 POL = RESEARCH / "policies"
 SHADOW = HERE.parents[1] / "results/brain/research/audit/net.parquet"
 DIRS = ("POS", "NEG")
-VERSION = "plant/1"
+VERSION = "plant/2"
 
+NO_AFRR = "S0"  # the last rung of the offer ladder; not a strategy a brain can choose
 REGISTRY = {  # id -> (sizing policy or None for bess, quote rule)
     "S1": (None, "bess"),
     "S2": ("carry_A", "bess"),
@@ -52,10 +62,45 @@ REGISTRY = {  # id -> (sizing policy or None for bess, quote rule)
     "S4": ("carry_backed", "bess"),
     "S5": (None, "learner_ev"),
     "S6": ("carry_A", "learner_ev"),
+    NO_AFRR: (None, "bess"),
 }
 CONSTRAINTS = {"normal": {}, "buffered": {"soc_min": 0.1, "soc_max": 0.9}, "conserve": {"max_cycles_per_day": 1.0}}
 POSTURES = ("as_planned", "free_end", "concave_end")
 SHADOW_POLICIES = {"S1": "bess", "S2": "carry_A", "S3": "carry_concave", "S4": "carry_backed", "S5": "quotes_B"}
+
+
+class SolverFault(Exception):
+    """Under a limit: the solver neither succeeded nor proved infeasibility. Not a RuntimeError, so nothing takes it for
+    "no schedule exists"."""
+
+
+class SlotCaps:
+    """Available power per slot as rows of the MILP (a pseudo-market, like plans._CappedTerminal): in every slot t of
+    block b with C[t] < P, p_dis[t] + c_pos[b] + P y_fcr[b] <= C[t] and p_ch[t] + c_neg[b] + P y_fcr[b] <= C[t]."""
+
+    name = "slot_caps"
+
+    def __init__(self, caps, block_of_step, p_max: float):
+        self.caps, self.blk, self.p_max = caps, block_of_step, p_max
+
+    def gate_closure_utc(self, delivery_day):
+        return None
+
+    def add_variables(self, lp, ctx) -> None:
+        pass
+
+    def add_occupancy_constraints(self, lp, ctx) -> None:
+        for t in np.flatnonzero(self.caps < self.p_max):
+            b = int(self.blk[t])
+            fcr = [(lp.idx("y_fcr", b), self.p_max)] if "y_fcr" in lp.blocks else []
+            for power, reserve in (("p_dis", "c_pos"), ("p_ch", "c_neg")):
+                lp.add_row([(lp.idx(power, t), 1.0), (lp.idx(reserve, b), 1.0), *fcr], -np.inf, float(self.caps[t]))
+
+    def add_revenue(self, lp, ctx) -> None:
+        pass
+
+    def settle(self, schedule, realised_prices):
+        return np.zeros(len(realised_prices))
 
 
 def _policy(name: str):
@@ -63,6 +108,11 @@ def _policy(name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.decide
+
+
+def proven_infeasible(e: Exception) -> bool:
+    """solve_schedule's message for scipy's status 2, "infeasible"."""
+    return str(e).startswith("MILP failed: status=2 ")
 
 
 def _rt(x):
@@ -116,7 +166,6 @@ class Plant:
         from bess.core.markets.afrr import N_BLOCKS
         from bess.core.markets.fcr import band_hours
         from bess.input.fcr import block_of_steps
-        from bess.milp.model import solve_schedule
         from bess.planning import lag_prices
 
         d = dt.date.fromisoformat(day)
@@ -150,9 +199,12 @@ class Plant:
             ctx=self.ctxs.get(d),
             cand={},
             chosen=None,
+            caps=None,  # per-slot available power while a limit is active; set after stage 1, so FCR never sees it
+            snapshot_id=None,
+            statuses=[],
         )
         self.today = t
-        r1 = solve_schedule(f, dt_h, self.battery, self._markets(vals=(bp, bn)), e_init=self.e, e_final=None)
+        r1 = self._solve(f, dt_h, self.battery, self._markets(vals=(bp, bn)), e_init=self.e, e_final=None)
         mv = r1.market_vars or {}
         if "y_fcr" in mv:
             y = np.floor(np.clip(np.asarray(mv["y_fcr"], float), 0.0, 1.0) * self.p_vl / 0.1 + 1e-6) * 0.1 / self.p_vl
@@ -186,7 +238,50 @@ class Plant:
                 fixed_neg=None if c_fixed is None else c_fixed[1],
             )
         )
+        if t["caps"] is not None:
+            ms.append(SlotCaps(t["caps"], t["blk"], self.battery.p_max_mw))
         return ms
+
+    def _solve(self, *args, **kw):
+        """solve_schedule, which raises RuntimeError without a solution vector. Under a limit only status 0 is a success
+        and only status 2 counts as infeasible; anything else is a SolverFault."""
+        from bess.milp.model import solve_schedule
+
+        limited = self.today["caps"] is not None
+        try:
+            r = solve_schedule(*args, **kw)
+        except RuntimeError as e:
+            if limited and not proven_infeasible(e):
+                raise SolverFault(str(e)) from e
+            raise
+        self.today["statuses"].append(r.status)
+        if limited and r.status != 0:
+            raise SolverFault(f"status={r.status} {r.message}")
+        return r
+
+    def _starts_ms(self) -> np.ndarray:
+        """UTC start of every slot of the day."""
+        from bess.core import calendar as cal
+
+        return cal.day_index(self.today["d"], self.today["dt_h"]).astype("int64")
+
+    def set_limits(self, snapshot_id: str, windows: list[dict]) -> dict:
+        """Replace the active limits of the day. Every option evaluated under the old ones is dropped; offers already
+        sent are not. A window limits every slot it overlaps; no window below rated power means no limit."""
+        t, p_max = self.today, self.battery.p_max_mw
+        a = self._starts_ms()
+        b = a + round(t["dt_h"] * 3_600_000)
+        caps = np.full(len(a), float(p_max))
+        for w in windows:
+            hit = (a < w["end_ms"]) & (b > w["start_ms"])
+            caps[hit] = np.minimum(caps[hit], w["available_mw"])
+        t.update(caps=caps if (caps < p_max).any() else None, snapshot_id=snapshot_id, cand={})
+        return {
+            "snapshot_id": snapshot_id,
+            "dt_h": t["dt_h"],
+            "limited_slots": int((caps < p_max).sum()),
+            "caps_mw": [float(x) for x in caps] if t["caps"] is not None else None,
+        }
 
     def situation(self) -> dict:
         t, c = self.today, self.today["ctx"] or {}
@@ -250,7 +345,6 @@ class Plant:
 
     def _evaluate(self, sid: str, constraint: str) -> dict:
         from bess.core.markets.afrr import N_BLOCKS
-        from bess.milp.model import solve_schedule
 
         key = (sid, constraint)
         t = self.today
@@ -264,15 +358,16 @@ class Plant:
         bat = self._constrained(constraint)
         (tv1b, xm1b) = plans.terminal_value(t1b, bat)
         cp, cn, floored, r = t["cp1"], t["cn1"], t["floored0"], t["r1"]
+        zero = (np.zeros(N_BLOCKS), np.zeros(N_BLOCKS)) if sid == NO_AFRR else None
         same_v = np.allclose(v["POS"], bq["POS"], atol=1e-9) and np.allclose(v["NEG"], bq["NEG"], atol=1e-9)
-        resized = not same_v or t1b is not None or constraint != "normal"
+        resized = not same_v or t1b is not None or constraint != "normal" or t["caps"] is not None or zero is not None
         if resized:
             yf = t["y"] if t["has_fcr"] else None
-            r = solve_schedule(
+            r = self._solve(
                 t["f"],
                 t["dt_h"],
                 bat,
-                self._markets(yf, None, (v["POS"], v["NEG"])) + xm1b,
+                self._markets(yf, zero, (v["POS"], v["NEG"])) + xm1b,
                 e_init=self.e,
                 e_final=None,
                 terminal=tv1b,
@@ -406,6 +501,49 @@ class Plant:
             "quote_neg": [_f(x) for x in c["q"]["NEG"]],
         }
 
+    def offer(self, sid: str, constraint: str = "normal") -> dict:
+        """What would be sent for an option, in full precision, and the schedule that carries all of it: the offer
+        check's input. Nothing is sent."""
+        c = self._evaluate(sid, constraint)
+        return {
+            "snapshot_id": self.today["snapshot_id"],
+            "fcr_share": [float(x) for x in self.today["y"]],
+            "offer_pos_mw": [float(x) for x in c["cp"]],
+            "offer_neg_mw": [float(x) for x in c["cn"]],
+            "draft": self._draft(c["r"].schedule, c["cp"], c["cn"], c["bat"], "as_planned", False),
+        }
+
+    def submit_none(self) -> dict:
+        """No aFRR offer. Needs no schedule: the frozen FCR share may be impossible to hold under the limit."""
+        t = self.today
+        z = np.zeros(len(t["cp1"]))
+        t["chosen"] = dict(
+            sid=NO_AFRR,
+            constraint="normal",
+            out=None,
+            q=t["bq"],
+            v=t["bq"],
+            valid=True,
+            t2=None,
+            bat=self.battery,
+            cp=z,
+            cn=z,
+            floored=True,  # stage 1's schedule holds reserves that are not offered: always re-solve
+        )
+        return {"strategy": NO_AFRR, "constraint": "normal", "offer_pos_mw": z.tolist(), "offer_neg_mw": z.tolist()}
+
+    def commitments(self) -> dict:
+        """The day's commitments as the gate and the exchange hold them, in full precision."""
+        t, c = self.today, self.today["chosen"]
+        return {
+            "fcr_share": [float(x) for x in t["y"]],
+            "offer_pos_mw": [float(x) for x in c["cp"]],
+            "offer_neg_mw": [float(x) for x in c["cn"]],
+            "accepted_pos_mw": [float(x) for x in t["ap"]] if "ap" in t else None,
+            "accepted_neg_mw": [float(x) for x in t["an"]] if "an" in t else None,
+            "solver_statuses": sorted(set(t["statuses"])),
+        }
+
     def auction(self) -> dict:
         """The exchange (simulated 10:00): accepted if quote <= marginal x (1 - fill); pay as bid."""
         t, c = self.today, self.today["chosen"]
@@ -424,8 +562,6 @@ class Plant:
 
     def plan_da(self, posture: str = "as_planned", p_max_mw: float | None = None) -> dict:
         """The DA draft with the committed reserves; p_max_mw: an asset derate known before the DA gate."""
-        from bess.milp.model import solve_schedule
-
         t, c = self.today, self.today["chosen"]
         bat = c["bat"] if p_max_mw is None else dataclasses.replace(c["bat"], p_max_mw=min(c["bat"].p_max_mw, p_max_mw))
         t2 = c["t2"]
@@ -436,11 +572,12 @@ class Plant:
         tv2, xm2 = plans.terminal_value(t2, bat)
         ap_, an_, cp, cn = t["ap"], t["an"], c["cp"], c["cn"]
         r2, relaxed = t["r1"], False  # as run_chain: stage 1's schedule unless stage 2 re-solves
-        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or c["floored"] or t2 is not None or p_max_mw:
+        fresh = c["floored"] or t2 is not None or p_max_mw or t["caps"] is not None
+        if not np.allclose(ap_, cp) or not np.allclose(an_, cn) or fresh:
             yf = t["y"] if t["has_fcr"] else None
             bp, bn = t["bq"]["POS"], t["bq"]["NEG"]
             try:
-                r2 = solve_schedule(
+                r2 = self._solve(
                     t["f"],
                     t["dt_h"],
                     bat,
@@ -451,7 +588,7 @@ class Plant:
                 )
             except RuntimeError:
                 fx = (ap_ * (1 - 1e-6), an_ * (1 - 1e-6))
-                r2 = solve_schedule(
+                r2 = self._solve(
                     t["f"],
                     t["dt_h"],
                     bat,
@@ -462,24 +599,25 @@ class Plant:
                 )
                 relaxed = True
         t["r2"], t["posture"] = r2, posture
-        s = r2.schedule
-        from bess.core import calendar as cal
+        return self._draft(r2.schedule, ap_, an_, bat, posture, relaxed)
 
-        starts = [int(x) for x in cal.day_index(t["d"], t["dt_h"]).astype("int64")]
+    def _draft(self, s, pos, neg, bat, posture: str, relaxed: bool) -> dict:
+        """A schedule with the reserve it carries, as the validator adapter reads it (copilot.agent.check)."""
+        t = self.today
         return {
             "day": t["d"].isoformat(),
             "resolution": t["res"],
             "dt_h": t["dt_h"],
             "posture": posture,
-            "starts_ms": starts,
+            "starts_ms": [int(x) for x in self._starts_ms()],
             "forecast": [float(x) for x in t["f"]],
             "p_ch_mw": [float(x) for x in s.p_ch],
             "p_dis_mw": [float(x) for x in s.p_dis],
             "e_mwh": [float(x) for x in s.e],
             "e_start_mwh": float(self.e),
             "fcr_share": [float(x) for x in t["y"]],
-            "afrr_pos_mw": [float(x) for x in ap_],
-            "afrr_neg_mw": [float(x) for x in an_],
+            "afrr_pos_mw": [float(x) for x in pos],
+            "afrr_neg_mw": [float(x) for x in neg],
             "band_h": float(t["band_h"]),
             "reserves_relaxed": relaxed,
             "planned_da_eur_forecast": float(np.sum(np.asarray(t["f"], float) * (s.p_dis - s.p_ch)) * t["dt_h"]),
@@ -606,15 +744,20 @@ def main() -> None:
                 "capacity_state": p.capacity_state,
                 "candidates": p.candidates,
                 "shadow_history": p.shadow_history,
+                "set_limits": p.set_limits,
+                "offer": p.offer,
                 "submit_reserve": p.submit_reserve,
+                "submit_none": p.submit_none,
                 "auction": p.auction,
+                "commitments": p.commitments,
                 "plan_da": p.plan_da,
                 "close_day": p.close_day,
                 "finish": p.finish,
             }[op]
             print(json.dumps({"ok": True, "out": fn(**req)}, default=float), flush=True)
-        except Exception:
-            print(json.dumps({"ok": False, "error": traceback.format_exc(limit=4)}), flush=True)
+        except Exception as e:
+            kind = "infeasible" if isinstance(e, RuntimeError) and proven_infeasible(e) else "error"
+            print(json.dumps({"ok": False, "kind": kind, "error": traceback.format_exc(limit=4)}), flush=True)
 
 
 if __name__ == "__main__":

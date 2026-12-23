@@ -15,6 +15,10 @@ class PlantError(RuntimeError):
     pass
 
 
+class PlantInfeasible(PlantError):
+    """The solver proved that no schedule exists."""
+
+
 class PlantClient:
     def __init__(self, start: str, end: str, fill: float = 0.0, info_time: str = "12:00"):
         self.p = subprocess.Popen(
@@ -37,7 +41,8 @@ class PlantClient:
             raise PlantError("plant exited")
         r = json.loads(line)
         if not r.get("ok"):
-            raise PlantError(r.get("error", "")[-800:])
+            kind = PlantInfeasible if r.get("kind") == "infeasible" else PlantError
+            raise kind(r.get("error", "")[-800:])
         return r.get("out", r)
 
     def call(self, op: str, **kw) -> dict:

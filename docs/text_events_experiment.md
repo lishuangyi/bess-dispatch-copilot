@@ -170,6 +170,27 @@ the forecast-valued cost of the limit, from the two offer candidates before the 
 DA revenue + 0.95 x max(forecast DA mean, 0) x midnight energy; not available for an `fcr_conflict`). No revenue is stated for
 a schedule the battery cannot carry out, and no penalty is invented.
 
+### Clarifications before the run (2026-12-23, after the code, before the registered run)
+
+Development checks used all or some of the limits on 2025-01-07, 2025-03-30, 2025-05-18 and 2025-10-26, and 22 days of January
+2025 for P1. They found one error, now fixed: where no option had a schedule at 08:30, the brain's option was dropped for
+`S1:normal` and stayed dropped after the limit was withdrawn at 08:45 (P4 failed on 2025-05-18, W6, X1). No registered rule,
+limit, day or tolerance was changed.
+
+1. If no option has a schedule at 08:30, the brain's choice stands, and the offer ladder decides at 08:59.
+2. An event that arrives exactly at a gate (09:00, 12:00) is late for it, as in the duty agent's replay clock.
+3. A chain of booked days stops with an error at a final escalation on a day with limits: the outcome of an unresolved
+   commitment is not defined. The branches book nothing.
+4. The independent solves of P2 and P3 only ask whether a schedule exists, so their optimality gap is set to 1 %.
+5. The forecast-valued cost can be negative: an option is sized with its own value of reserve and midnight energy, which is not
+   the valuation used in the report.
+6. In P1 the Qwen replay is compared with phase 2's own replay (whose texts for the injected timeouts are those of a replay);
+   its request hashes are compared with phase 2's record run.
+7. The episode days are split over parallel shards. Each runs the whole rules chain, and P6 is checked for every shard.
+8. P8: the owner decided on 2026-12-23 that Claude writes the code and Sonnet agents run it, so the second formulation
+   (`scripts/agent/offer_optimum.py`) has the same author as the plant changes. Its independence is that of the formulation
+   (scipy's MILP written from the validator's rules, no energy variables), not of the author.
+
 ## Stage 2: reading the text (claim and gates fixed; texts to be added before the cases are opened)
 
 **Primary claim, stated so that it can fail:** on previously unseen synthetic notices, the registered Qwen fact reader with
