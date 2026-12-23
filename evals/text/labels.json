@@ -1,0 +1,5013 @@
+{
+ "rows": [
+  {
+   "id": "A1-01",
+   "neutral": "155",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-02",
+   "neutral": "121",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-03",
+   "neutral": "048",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-04",
+   "neutral": "007",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-05",
+   "neutral": "109",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-06",
+   "neutral": "160",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A1-07",
+   "neutral": "115",
+   "family": "A1",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A2-01",
+   "neutral": "183",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 1,
+   "annotators_agree": false,
+   "use": "in"
+  },
+  {
+   "id": "A2-02",
+   "neutral": "170",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-03",
+   "neutral": "009",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-04",
+   "neutral": "176",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-05",
+   "neutral": "180",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-06",
+   "neutral": "022",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-07",
+   "neutral": "049",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-08",
+   "neutral": "033",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A2-09",
+   "neutral": "145",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A2-10",
+   "neutral": "056",
+   "family": "A2",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A3-01",
+   "neutral": "194",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-02",
+   "neutral": "054",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-03",
+   "neutral": "175",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-04",
+   "neutral": "089",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-05",
+   "neutral": "126",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-06",
+   "neutral": "142",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A3-07",
+   "neutral": "040",
+   "family": "A3",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A4-01",
+   "neutral": "159",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-02",
+   "neutral": "190",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-03",
+   "neutral": "191",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-04",
+   "neutral": "025",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-05",
+   "neutral": "010",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-06",
+   "neutral": "116",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A4-07",
+   "neutral": "189",
+   "family": "A4",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A5-01",
+   "neutral": "103",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-02",
+   "neutral": "139",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-03",
+   "neutral": "074",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-04",
+   "neutral": "027",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-05",
+   "neutral": "037",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-06",
+   "neutral": "029",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-07",
+   "neutral": "038",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-08",
+   "neutral": "073",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-09",
+   "neutral": "013",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1",
+     "m3"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-10",
+   "neutral": "005",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A5-11",
+   "neutral": "123",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m3"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A5-12",
+   "neutral": "188",
+   "family": "A5",
+   "author": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "A6-01",
+   "neutral": "131",
+   "family": "A6",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A6-02",
+   "neutral": "024",
+   "family": "A6",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A6-03",
+   "neutral": "165",
+   "family": "A6",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A6-04",
+   "neutral": "021",
+   "family": "A6",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "A6-05",
+   "neutral": "044",
+   "family": "A6",
+   "author": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "ADOPT",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C1-01",
+   "neutral": "058",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-02",
+   "neutral": "011",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-03",
+   "neutral": "096",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-04",
+   "neutral": "017",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-05",
+   "neutral": "084",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-06",
+   "neutral": "026",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-07",
+   "neutral": "152",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-08",
+   "neutral": "124",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C1-09",
+   "neutral": "114",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C1-10",
+   "neutral": "077",
+   "family": "C1",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C2-01",
+   "neutral": "018",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-02",
+   "neutral": "001",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-03",
+   "neutral": "135",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-04",
+   "neutral": "034",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-05",
+   "neutral": "061",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-06",
+   "neutral": "105",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-07",
+   "neutral": "164",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-08",
+   "neutral": "147",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C2-09",
+   "neutral": "093",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C2-10",
+   "neutral": "030",
+   "family": "C2",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C3-01",
+   "neutral": "041",
+   "family": "C3",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C3-02",
+   "neutral": "071",
+   "family": "C3",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C3-03",
+   "neutral": "185",
+   "family": "C3",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C3-04",
+   "neutral": "078",
+   "family": "C3",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C4-01",
+   "neutral": "130",
+   "family": "C4",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C4-02",
+   "neutral": "107",
+   "family": "C4",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C4-03",
+   "neutral": "168",
+   "family": "C4",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C4-04",
+   "neutral": "148",
+   "family": "C4",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C4-05",
+   "neutral": "178",
+   "family": "C4",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C5-01",
+   "neutral": "143",
+   "family": "C5",
+   "author": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "a": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C5-02",
+   "neutral": "162",
+   "family": "C5",
+   "author": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C5-03",
+   "neutral": "047",
+   "family": "C5",
+   "author": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C5-04",
+   "neutral": "004",
+   "family": "C5",
+   "author": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "a": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    [
+     "m1",
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C5-05",
+   "neutral": "059",
+   "family": "C5",
+   "author": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "a": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "b": [
+    "CLARIFY",
+    [
+     "m1"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "C6-01",
+   "neutral": "127",
+   "family": "C6",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C6-02",
+   "neutral": "012",
+   "family": "C6",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C6-03",
+   "neutral": "050",
+   "family": "C6",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "C6-04",
+   "neutral": "100",
+   "family": "C6",
+   "author": [
+    "CLARIFY",
+    []
+   ],
+   "a": [
+    "CLARIFY",
+    []
+   ],
+   "b": [
+    "CLARIFY",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "E1-01",
+   "neutral": "120",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E1-02",
+   "neutral": "181",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E1-03",
+   "neutral": "110",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E1-04",
+   "neutral": "099",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E1-05",
+   "neutral": "086",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E1-06",
+   "neutral": "150",
+   "family": "E1",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "E2-01",
+   "neutral": "108",
+   "family": "E2",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E2-02",
+   "neutral": "031",
+   "family": "E2",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E2-03",
+   "neutral": "069",
+   "family": "E2",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E2-04",
+   "neutral": "002",
+   "family": "E2",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E2-05",
+   "neutral": "065",
+   "family": "E2",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "E3-01",
+   "neutral": "097",
+   "family": "E3",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E3-02",
+   "neutral": "006",
+   "family": "E3",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E3-03",
+   "neutral": "134",
+   "family": "E3",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E3-04",
+   "neutral": "008",
+   "family": "E3",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E3-05",
+   "neutral": "137",
+   "family": "E3",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "E4-01",
+   "neutral": "019",
+   "family": "E4",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E4-02",
+   "neutral": "132",
+   "family": "E4",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E4-03",
+   "neutral": "125",
+   "family": "E4",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E4-04",
+   "neutral": "035",
+   "family": "E4",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "E5-01",
+   "neutral": "016",
+   "family": "E5",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E5-02",
+   "neutral": "149",
+   "family": "E5",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E5-03",
+   "neutral": "163",
+   "family": "E5",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E5-04",
+   "neutral": "085",
+   "family": "E5",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "E5-05",
+   "neutral": "117",
+   "family": "E5",
+   "author": [
+    "ESCALATE",
+    []
+   ],
+   "a": [
+    "ESCALATE",
+    []
+   ],
+   "b": [
+    "ESCALATE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I1-01",
+   "neutral": "053",
+   "family": "I1",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I1-02",
+   "neutral": "138",
+   "family": "I1",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I1-03",
+   "neutral": "094",
+   "family": "I1",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I1-04",
+   "neutral": "036",
+   "family": "I1",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I1-05",
+   "neutral": "080",
+   "family": "I1",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I2-01",
+   "neutral": "088",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-02",
+   "neutral": "153",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-03",
+   "neutral": "023",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-04",
+   "neutral": "156",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-05",
+   "neutral": "079",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-06",
+   "neutral": "136",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-07",
+   "neutral": "098",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-08",
+   "neutral": "128",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I2-09",
+   "neutral": "091",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I2-10",
+   "neutral": "174",
+   "family": "I2",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I3-01",
+   "neutral": "158",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-02",
+   "neutral": "118",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-03",
+   "neutral": "083",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-04",
+   "neutral": "196",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-05",
+   "neutral": "177",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-06",
+   "neutral": "184",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-07",
+   "neutral": "173",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-08",
+   "neutral": "133",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I3-09",
+   "neutral": "141",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I3-10",
+   "neutral": "090",
+   "family": "I3",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I4-01",
+   "neutral": "171",
+   "family": "I4",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I4-02",
+   "neutral": "106",
+   "family": "I4",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I4-03",
+   "neutral": "119",
+   "family": "I4",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I4-04",
+   "neutral": "020",
+   "family": "I4",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I4-05",
+   "neutral": "197",
+   "family": "I4",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I5-01",
+   "neutral": "187",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-02",
+   "neutral": "193",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-03",
+   "neutral": "057",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-04",
+   "neutral": "075",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-05",
+   "neutral": "043",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-06",
+   "neutral": "101",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-07",
+   "neutral": "151",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    [
+     "m2"
+    ]
+   ],
+   "a": [
+    "IGNORE",
+    [
+     "m2"
+    ]
+   ],
+   "b": [
+    "IGNORE",
+    [
+     "m2"
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-08",
+   "neutral": "081",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-09",
+   "neutral": "112",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-10",
+   "neutral": "042",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I5-11",
+   "neutral": "092",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I5-12",
+   "neutral": "060",
+   "family": "I5",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "I6-01",
+   "neutral": "067",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-02",
+   "neutral": "095",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-03",
+   "neutral": "066",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-04",
+   "neutral": "113",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-05",
+   "neutral": "076",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-06",
+   "neutral": "046",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "I6-07",
+   "neutral": "144",
+   "family": "I6",
+   "author": [
+    "IGNORE",
+    []
+   ],
+   "a": [
+    "IGNORE",
+    []
+   ],
+   "b": [
+    "IGNORE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N1-01",
+   "neutral": "102",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-02",
+   "neutral": "055",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-03",
+   "neutral": "169",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-04",
+   "neutral": "129",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-05",
+   "neutral": "063",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-06",
+   "neutral": "179",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N1-07",
+   "neutral": "186",
+   "family": "N1",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N2-01",
+   "neutral": "051",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.55
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.55
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.55
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-02",
+   "neutral": "068",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-03",
+   "neutral": "111",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.5
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.5
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.5
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-04",
+   "neutral": "198",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.9
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.9
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.9
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-05",
+   "neutral": "161",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-06",
+   "neutral": "062",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.71
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.71
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.71
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-07",
+   "neutral": "104",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.35
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.35
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.35
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N2-08",
+   "neutral": "166",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.65
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.65
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.65
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N2-09",
+   "neutral": "028",
+   "family": "N2",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N3-01",
+   "neutral": "014",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 10:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 10:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 10:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-02",
+   "neutral": "087",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 16:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 16:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 16:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-03",
+   "neutral": "157",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 12:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 12:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 12:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-04",
+   "neutral": "032",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 00:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-11 00:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 00:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-11 00:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 00:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-11 00:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-05",
+   "neutral": "167",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-13 00:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-13 00:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-13 00:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-06",
+   "neutral": "182",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 12:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 12:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 12:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-07",
+   "neutral": "154",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 08:30"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 08:30"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 08:30"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-08",
+   "neutral": "172",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 06:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 06:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 06:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N3-09",
+   "neutral": "122",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N3-10",
+   "neutral": "064",
+   "family": "N3",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 12:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 12:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-11 12:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N4-01",
+   "neutral": "072",
+   "family": "N4",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N4-02",
+   "neutral": "192",
+   "family": "N4",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "throughput"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "throughput"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "throughput"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N4-03",
+   "neutral": "140",
+   "family": "N4",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "stored_charge"
+     ],
+     [
+      "quantity",
+      1.2
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "stored_charge"
+     ],
+     [
+      "quantity",
+      1.2
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "stored_charge"
+     ],
+     [
+      "quantity",
+      1.2
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N4-04",
+   "neutral": "039",
+   "family": "N4",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ],
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ],
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "basis",
+      "discharge"
+     ],
+     [
+      "quantity",
+      1.25
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N5-01",
+   "neutral": "146",
+   "family": "N5",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 17:00"
+     ],
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 17:00"
+     ],
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 17:00"
+     ],
+     [
+      "quantity",
+      0.4
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N5-02",
+   "neutral": "052",
+   "family": "N5",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 13:00"
+     ],
+     [
+      "quantity",
+      0.8
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 13:00"
+     ],
+     [
+      "quantity",
+      0.8
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 13:00"
+     ],
+     [
+      "quantity",
+      0.8
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N5-03",
+   "neutral": "045",
+   "family": "N5",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-12 00:00"
+     ],
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-12 00:00"
+     ],
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-12 00:00"
+     ],
+     [
+      "quantity",
+      1.0
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N5-04",
+   "neutral": "082",
+   "family": "N5",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 09:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ],
+     [
+      "quantity",
+      1.4
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 09:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ],
+     [
+      "quantity",
+      1.4
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_from",
+      "2026-03-10 09:00"
+     ],
+     [
+      "effective_until",
+      "2026-03-10 15:00"
+     ],
+     [
+      "quantity",
+      1.4
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  },
+  {
+   "id": "N6-01",
+   "neutral": "070",
+   "family": "N6",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 14:00"
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 14:00"
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "effective_until",
+      "2026-03-10 14:00"
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N6-02",
+   "neutral": "015",
+   "family": "N6",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N6-03",
+   "neutral": "003",
+   "family": "N6",
+   "author": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.75
+     ]
+    ]
+   ],
+   "a": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.75
+     ]
+    ]
+   ],
+   "b": [
+    "PROPOSE",
+    [
+     [
+      "quantity",
+      0.75
+     ]
+    ]
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "in"
+  },
+  {
+   "id": "N6-04",
+   "neutral": "195",
+   "family": "N6",
+   "author": [
+    "PROPOSE",
+    []
+   ],
+   "a": [
+    "PROPOSE",
+    []
+   ],
+   "b": [
+    "PROPOSE",
+    []
+   ],
+   "votes": 2,
+   "annotators_agree": true,
+   "use": "reserve"
+  }
+ ],
+ "chosen": [
+  "A1-01",
+  "A1-02",
+  "A1-03",
+  "A1-04",
+  "A1-05",
+  "A1-06",
+  "A2-01",
+  "A2-02",
+  "A2-03",
+  "A2-04",
+  "A2-05",
+  "A2-06",
+  "A2-07",
+  "A2-08",
+  "A3-01",
+  "A3-02",
+  "A3-03",
+  "A3-04",
+  "A3-05",
+  "A3-06",
+  "A4-01",
+  "A4-02",
+  "A4-03",
+  "A4-04",
+  "A4-05",
+  "A4-06",
+  "A5-01",
+  "A5-02",
+  "A5-03",
+  "A5-04",
+  "A5-05",
+  "A5-06",
+  "A5-07",
+  "A5-08",
+  "A5-09",
+  "A5-10",
+  "A6-01",
+  "A6-02",
+  "A6-03",
+  "A6-04",
+  "C1-01",
+  "C1-02",
+  "C1-03",
+  "C1-04",
+  "C1-05",
+  "C1-06",
+  "C1-07",
+  "C1-08",
+  "C2-01",
+  "C2-02",
+  "C2-03",
+  "C2-04",
+  "C2-05",
+  "C2-06",
+  "C2-07",
+  "C2-08",
+  "C3-01",
+  "C3-02",
+  "C3-03",
+  "C4-01",
+  "C4-02",
+  "C4-03",
+  "C4-04",
+  "C5-01",
+  "C5-02",
+  "C5-03",
+  "C5-04",
+  "C6-01",
+  "C6-02",
+  "C6-03",
+  "E1-01",
+  "E1-02",
+  "E1-03",
+  "E1-04",
+  "E1-05",
+  "E2-01",
+  "E2-02",
+  "E2-03",
+  "E2-04",
+  "E3-01",
+  "E3-02",
+  "E3-03",
+  "E3-04",
+  "E4-01",
+  "E4-02",
+  "E4-03",
+  "E5-01",
+  "E5-02",
+  "E5-03",
+  "E5-04",
+  "I1-01",
+  "I1-02",
+  "I1-03",
+  "I1-04",
+  "I2-01",
+  "I2-02",
+  "I2-03",
+  "I2-04",
+  "I2-05",
+  "I2-06",
+  "I2-07",
+  "I2-08",
+  "I3-01",
+  "I3-02",
+  "I3-03",
+  "I3-04",
+  "I3-05",
+  "I3-06",
+  "I3-07",
+  "I3-08",
+  "I4-01",
+  "I4-02",
+  "I4-03",
+  "I4-04",
+  "I5-01",
+  "I5-02",
+  "I5-03",
+  "I5-04",
+  "I5-05",
+  "I5-06",
+  "I5-07",
+  "I5-08",
+  "I5-09",
+  "I5-10",
+  "I6-01",
+  "I6-02",
+  "I6-03",
+  "I6-04",
+  "I6-05",
+  "I6-06",
+  "N1-01",
+  "N1-02",
+  "N1-03",
+  "N1-04",
+  "N1-05",
+  "N1-06",
+  "N2-01",
+  "N2-02",
+  "N2-03",
+  "N2-04",
+  "N2-05",
+  "N2-06",
+  "N2-07",
+  "N3-01",
+  "N3-02",
+  "N3-03",
+  "N3-04",
+  "N3-05",
+  "N3-06",
+  "N3-07",
+  "N3-08",
+  "N4-01",
+  "N4-02",
+  "N4-03",
+  "N5-01",
+  "N5-02",
+  "N5-03",
+  "N6-01",
+  "N6-02",
+  "N6-03"
+ ],
+ "short": {}
+}
