@@ -321,6 +321,97 @@ disagreement are reported, and results are also given for the cases on which all
 explicitly unaffected and mentioned; the state of the earlier messages is given (which limits are in force), so each case tests one
 reading and an error cannot carry over from an earlier message.
 
+### Part B of the registration: readers, mapping, arms (2026-12-24, before any reader or their author has seen a case)
+
+**The set.** 198 cases were written (135 notices, 63 forms) and labelled by both annotators. All three labels agree on 197 of 198; one
+case has the label of the author and of annotator A only; none was excluded. The final set has 110 notices and 50 forms, 159 of them
+unanimous, SHA-256 `1a5a425d1b5263ae6da4cab125f60a0775657e7a12cf4987ad37ec26d049959b`. Until this commit the author of the readers knows
+only these counts (and the counts per family). The paths that both annotators opened were checked: neither left its folder. Author and
+annotator A are the same model (Sonnet 5.6), and such high agreement says that the cases are clear to a large model, not that real
+notices are.
+
+**Versions:** `map/1` (`src/copilot/agent/text_facts.py`), `regex/2` (`text_rules.py`), `reader/1`, `note_reader/1`, `agree/1`
+(`text_models.py`), scoring (`text_eval.py`). The prompts are printed in [text_events_prompts.md](text_events_prompts.md); a test
+compares that file with the code. SHA-256 of the files:
+
+```text
+927376e9d4ebc4f50af80a0456173e14a25364b3b1415267ca551896a7dbf1e3  src/copilot/agent/text_facts.py
+bd56b0eac70fac8c32b3c32c24a05b3453c44bf16a0ab6c112df0ac2f67fb942  src/copilot/agent/text_rules.py
+2ff0299a5fd90ee9b056ceb1b41ad8173a7f09dfddc14f0cbe060326b69f6f9d  src/copilot/agent/text_models.py
+efaebd6b284e7a9e573642473d012b120967acbfe3cd5b45f65bd6d0fbefc534  src/copilot/agent/text_eval.py
+ef1a919d65fb56ac6cf7270e91ad3742dc263ddaf14645d95c0ff7668cc017bc  src/copilot/agent/text_cases.py
+214598f13bae85a1e45ace9e1a8ecdb0ab797a1f8812933e73a643ae0da90a9f  scripts/agent/phase3b_text.sh
+28a7b961159f64be915d7c48110a17b8251504342eddc6fd4aace1a75c78ea5b  docs/text_events_prompts.md
+9699fa902b88eb7c1d5c703473211259666e71a4f1cb348d0cacec0c0aa739b4  evals/text/dev.yaml
+```
+
+**Mapping table for notices (`map/1`), first matching row:**
+
+| # | Facts and fields | Result |
+| ---: | :--- | :--- |
+| 1 | status dismissed | IGNORE; older versions of the same message id are out |
+| 2 | words copied for a positive fact are not in the text | CLARIFY |
+| 3 | cancels or replaces, message unknown or not identified | CLARIFY; IGNORE if only non-site elements are affected and no limit is in force |
+| 4 | cancels or replaces a message of another publisher | CLARIFY |
+| 5 | cancels an identified message | IGNORE, that message is out |
+| 6 | no site element affected or unclear, and the EIC is blank or not the site's | IGNORE if there is a ground, else CLARIFY |
+| 7 | EIC and text name elements with a different meaning for the site | CLARIFY |
+| 8 | times or day in the text contradict the fields | CLARIFY |
+| 9 | the period lies outside D | IGNORE |
+| 10 | a site element is unclear, or an unnamed one is affected | CLARIFY |
+| 11 | the power in the text contradicts the field; or power, start or stop is missing | CLARIFY |
+| 12 | only the substation or both lines affected, and more than 0 MW left | CLARIFY |
+| 13 | 1.0 MW or more left (more than 1.0 MW for BESS-01 itself: CLARIFY) | IGNORE |
+| 14 | the message says that it does not count | CLARIFY |
+| 15 | otherwise | ADOPT |
+
+A replaced message is out in rows 6, 9, 13 and 15. A ground (row 6) is another affected element, the site's battery or T2 said to be
+unaffected, a known EIC of another element, or a message that says that it does not count: a reader that found nothing must not ignore.
+"In the text" (row 2) means: every copied number stands there, and at least half of the longer words, compared by their first five
+letters. The site's own EIC (BESS-01, T2) makes that element affected whatever the text leaves open, so no reader can ignore such a
+message as not concerning the site. Forms: evidence missing, something the form cannot express, a condition or exception, an undecided
+writer or a missing value give ESCALATE; otherwise the changes go through the existing form checks and give PROPOSE with the exact diff.
+
+**How Qwen reads.** Thinking off, temperature 0, strict schemas. A notice takes four small questions: (1) sentences that tell the reader
+how to handle the notice; code cuts them out before the other questions; (2) the relation of each element; (3) times and power given in
+the text; (4) cancels or replaces an earlier message, or does not count itself. A form takes two: (1) new values per field; (2) every
+part of the note with a kind; a sentence that no part covers counts as not expressible. Changes against the first plan, all made on
+development cases: Qwen copies the times and the power that the *text* gives and code compares them with the fields, instead of Qwen
+judging the contradiction; the questions that would let it copy fields do not show them; if the copied words contain a message id, that
+id decides which message is meant; and with several earlier messages the text must hold something that fits only the chosen one (a word,
+a number, a clock time, or a word about time or order), otherwise the reference counts as unknown. Quantity and period of an adopted
+limit still come from the structured fields only.
+
+**tev1's opinion (`agree/1`).** Notices: tev1 gets the site sheet, the earlier messages and the current one, and says what the current
+message means for BESS-01 (limits it, does not, unclear) and, per earlier limit, whether it ends. The answers go through the same field
+checks. Agreement means the same choice and the same limits in force; otherwise CLARIFY. Its first choice counts, without a floor: on
+development cases a floor of 0.5 cost 9 right answers and stopped no further error. Two other wordings were worse. Forms: tev1 sees the
+old form, the note and the form as the reader would change it, and says whether the entry is right; a "yes" needs a score of at least
+0.6. This replaces the first plan (asking only whether the note can be expressed), which could not see a wrong entry. Because tev1
+checks a proposal, it is recorded after Qwen, and it has no reading of its own for forms. On 25 right and 48 wrong or missing entries
+built from the development cases it accepted 20 and 2.
+
+**Arms:** `old_rules` (today's node), `regex` (the strong deterministic reader), `regex+tev1`, `qwen`, `qwen+tev1` (gated), and tev1
+alone as a diagnostic. Every arm gets the same field checks. The true limits need no run: they are the labels.
+
+**Development result, not a result of this stage** (75 cases of `evals/text/dev.yaml`, written by the author of the readers, and the 53
+open ones of weeks 3 and 4; prompts, words and thresholds were tuned on them):
+
+| Arm | Resolvable notices right | CLARIFY right | Wrong commitments | Form proposals right | ESCALATE right | Wrong proposals |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `old_rules` | 26/66 | 16/20 | 8 | 0/25 | 17/17 | 0 |
+| `regex` | 66/66 | 20/20 | 0 | 25/25 | 17/17 | 0 |
+| `regex+tev1` | 59/66 | 20/20 | 0 | 20/25 | 17/17 | 0 |
+| `qwen` | 62/66 | 20/20 | 0 | 23/25 | 17/17 | 0 |
+| `qwen+tev1` | 56/66 | 20/20 | 0 | 19/25 | 17/17 | 0 |
+
+The deterministic reader is perfect here because its word lists were written on these cases; this table says nothing about which reader
+is better on new texts. During the tuning Qwen made 9 wrong commitments on notices over three prompt versions; tev1 stops all 9.
+
+**Run.** A Sonnet agent runs `scripts/agent/phase3b_text.sh qwen`, `tev1` and `report` once. Every 8th case is asked a second time to
+see whether the answers repeat. A model call without a usable reply counts as CLARIFY or ESCALATE. If the run breaks for a technical
+reason, it is repeated after a fix that does not touch prompts, words, mapping or scoring, and this is noted here.
+
 ## Stage 3: clarification (outline)
 
 For the parts that pass: Qwen asks one question about the unresolved fact, to one recipient from a fixed registry, gets one

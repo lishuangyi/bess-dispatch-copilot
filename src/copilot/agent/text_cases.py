@@ -205,8 +205,10 @@ class NoticeCase(_Strict):
             raise ValueError("a cancelled or replaced message is not in force")
         if t.earlier_ref is not None and t.earlier_ref not in {m.ref for m in ms[:-1]}:
             raise ValueError("earlier_ref is not an earlier message")
-        if self.family in REVISIONS and (len(ms) < 2 or t.earlier == "none") and self.family != "C5":
-            raise ValueError("a revision case needs an earlier message it changes")
+        if self.family in ("A5", "I5") and len(ms) < 2:
+            raise ValueError("a revision case needs an earlier message")
+        if self.family == "I5" and t.earlier not in ("cancels", "replaces"):
+            raise ValueError("I5 cancels or replaces an earlier message")
         return self
 
 
@@ -259,18 +261,22 @@ class NoteCase(_Strict):
         return self
 
     def view(self) -> dict:
-        from copilot.nodes.form_intake import local
+        return form_view(self.form())
 
-        f = self.form()
-        d = {"metric": f.metric.value, "unit": f.unit, "quantity": f.quantity}
-        if f.metric == Metric.MAX_CYCLES:
-            d["basis"] = f.basis
-        return d | {
-            "effective_from": local(f.effective_from),
-            "effective_until": local(f.effective_until),
-            "submitted_by": f.submitted_by.value,
-            "note": f.note,
-        }
+
+def form_view(f) -> dict:
+    """A form as the readers see it, times in local time."""
+    from copilot.nodes.form_intake import local
+
+    d = {"metric": f.metric.value, "unit": f.unit, "quantity": f.quantity}
+    if f.metric == Metric.MAX_CYCLES:
+        d["basis"] = f.basis
+    return d | {
+        "effective_from": local(f.effective_from),
+        "effective_until": local(f.effective_until),
+        "submitted_by": f.submitted_by.value,
+        "note": f.note,
+    }
 
 
 class CaseFile(_Strict):
