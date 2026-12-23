@@ -209,6 +209,46 @@ Fixed before run 2, without a change to any rule, limit, day, check or tolerance
 
 Because the plant and the orchestrator changed, run 2 repeats everything, P1 included.
 
+### Result of run 2 (2026-12-23, commit fb9fd46): P1-P8 pass
+
+Run by a Sonnet agent, code by Claude; not reviewed by Codex. 888 branches, no technical error, no fallback.
+
+| Check | Result |
+|---|---|
+| P1 | pass: rules and bess 546 days, the Qwen replay 90 days, books and semantic traces equal to phase 2; every offer check passed |
+| P2 | pass: 288 early branches, 262 with an approved plan, 26 escalated as `fcr_conflict` |
+| P3 | pass: 288 late branches, 266 escalated as `commitment_undeliverable`, 22 with an approved plan |
+| P4 | pass: 288 withdrawn limits, all with an approved plan |
+| P5 | pass: every seeded violation was rejected |
+| P6 | pass: the booked chain of each shard equals the rules arm |
+| P7 | pass: 888 traces identical in a second run, no fact used before its time |
+| P8 | pass: 144 early branches, 13 infeasible in both formulations, 131 compared, largest difference 0.0155 EUR |
+
+Per limit, 24 days each. The arrivals E and B gave the same counts and excess, and so did S and L.
+
+| Limit | Early: plan | Early: FCR conflict | Late: plan | Late: escalated | Late: excess POS / NEG, MWh | Forecast cost of the early limit, EUR/day |
+|---|---|---|---|---|---|---|
+| W1 | 23 | 1 | 3 | 21 | 31.3 / 20.6 | 37 (max 108) |
+| W2 | 23 | 1 | 3 | 21 | 4.8 / 3.7 | 17 (max 73) |
+| W3 | 19 | 5 | 0 | 24 | 48.2 / 47.3 | 32 (max 79) |
+| W4 | 23 | 1 | 5 | 19 | 12.8 / 16.9 | 2 (max 30) |
+| W5 | 22 | 2 | 0 | 24 | 84.6 / 68.5 | 252 (max 1128) |
+| W6 | 21 | 3 | 0 | 24 | 88.5 / 67.0 | 115 (max 258) |
+
+What it shows: with the same exact limit, 131 of 144 day-limit pairs end in an approved plan when it is known before 09:00, and
+11 of 144 when it is known after the award. The 13 early conflicts come from the FCR share, which is fixed at 08:00.
+
+What it does not show:
+
+- Nothing about a language model. The limits were given as exact numbers.
+- No frequency and no annual value: the days were selected, and every day got every limit.
+- The cost is a forecast at the time of the offers, not a settled result. The largest (W5, 2025-05-18) is a day with high aFRR
+  quotes in the two blocks in which the limit leaves no power.
+- P8's second formulation has the same author as the plant (clarification 8).
+
+The first three rows of P8 by size (0.0155, 0.0135, 0.0118 EUR) are above the absolute term of 0.01 EUR and inside the
+registered tolerance, which adds the relative gaps of the two solvers.
+
 ## Stage 2: reading the text (claim and gates fixed; texts to be added before the cases are opened)
 
 **Primary claim, stated so that it can fail:** on previously unseen synthetic notices, the registered Qwen fact reader with
