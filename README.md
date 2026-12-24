@@ -11,8 +11,8 @@ This project puts a small language model, Qwen3.5-4B on a local 6 GB GPU, in tha
 - **The model decides.** It looks at the facts, asks for a check, and picks one of a few prepared strategies.
 - **Ordinary code does the maths.** An optimizer turns the strategy into a schedule. The model never predicts prices or
   writes code.
-- **Safety is separate.** An independent validator can veto any plan, and a rules-based fallback takes over if the model
-  is late or inconsistent.
+- **Safety is separate.** An independent validator can veto any offer or plan, and a rules-based fallback takes over if
+  the model is late or inconsistent.
 
 It is a research project. Everything runs on **replayed historical days**: it places no real orders. The goal is a
 working, traceable LLM-driven system, not a higher profit than existing methods.
@@ -55,6 +55,20 @@ uv run copilot replay --day 2026-03-10 --scenario evals/events/normal.yaml
 uv run python -m copilot.agent.run --start 2026-04-01 --end 2026-04-03 --brain rules --out results/demo
 ```
 
+To add a power limit, describe it in a file and pass `--events limits.yaml`. This one leaves 0.6 MW from 10:00 to 14:00
+(German time) on 2 April, and is known the evening before the decision:
+
+```yaml
+- source: site-ems
+  dedupe_key: transformer-work
+  version: 1
+  asset_id: BESS-01
+  available_at: "2026-03-31T18:00:00+02:00"
+  effective_at: "2026-04-02T10:00:00+02:00"
+  effective_until: "2026-04-02T14:00:00+02:00"
+  payload: {kind: asset_status, available_mw: 0.6}
+```
+
 </details>
 
 <details>
@@ -83,7 +97,7 @@ exactly, without a GPU.
 
 ## How it works
 
-![Inputs pass through an as-of snapshot to the LLM brain, which asks plant tools for facts. Its decision goes through a validator and an approval step to the market gates, then to a settlement ledger that feeds the next day. A rules fallback replaces late or invalid answers.](docs/figures/architecture.png)
+![Inputs pass through an as-of snapshot to the LLM brain, which asks plant tools for facts. Known power limits go straight to the plant tools and to the validator. The validator checks the reserve offers and the day-ahead plan, and the plan also needs an approval, before they reach the market gates. A settlement ledger feeds the next day. A rules fallback replaces late or invalid answers. A notice reader was tested but is not connected.](docs/figures/architecture.png)
 
 The model answers in two short steps. First it **investigates**: it names its concern and up to two strategies to
 compare. Then it **decides**, using only options the tools have evaluated. Every step is written to a tamper-evident log.
@@ -92,12 +106,18 @@ compare. Then it **decides**, using only options the tools have evaluated. Every
 
 | Time | What happens | Who |
 | :--- | :--- | :--- |
-| 08:30 | Choose how much capacity to offer, and at what price | LLM |
+| 08:30 | Look up the known power limits, then choose how much capacity to offer, and at what price | code, then LLM |
+| 08:59 | Look up the limits again and validate the offers; if they fail, use the baseline offer, or none | code |
 | 09:00 | Submit the aFRR offers | code |
 | 10:00 | Receive the auction result | simulated exchange |
 | 10:02 | Choose how full the battery should end the day | LLM |
 | 10:05 | Build the schedule, validate it, approve it | code |
+| until 12:00 | Plan again whenever a limit changes; if no valid plan exists, escalate to a person | code |
 | 12:00 | Freeze the plan for the day-ahead market | code |
+
+A **power limit** says that the battery may use only part of its power for some hours, for example during work on its
+transformer. Limits are given to a run as exact data (`--events`). The system does not read them from messages; see
+[below](#is-the-model-good-at-reading-text).
 
 ## Results
 
@@ -113,6 +133,24 @@ Yes. We ran 546 consecutive delivery days (January 2025 to June 2026) without su
 | Market deadlines met | 100 % |
 | Days reproduced exactly from the recording | 546 of 546 |
 
+The offer check and the power limits were added after this run. Days without a limit are unchanged: all 546 days of the
+rules brain and of the baseline, and 90 replayed days of the Qwen brain, give the same books as before.
+
+### Can it handle a power limit?
+
+Yes, if it knows about the limit before the offers go out at 09:00. We put 6 different limits on 24 days, each arriving
+at different times:
+
+| The limit becomes known | Runs | Approved plan | Escalated to a person |
+| :--- | ---: | ---: | ---: |
+| before 09:00 | 288 | 262 | 26 |
+| after the auction | 288 | 22 | 266 |
+
+The 26 early escalations are days on which the FCR share, fixed at 08:00, no longer fits under the limit. After the
+auction the sold reserve can no longer be changed, so most late limits need a person. Another 288 runs in which the limit
+was withdrawn all ended with an approved plan. No invalid plan was ever frozen.
+This test used the rules' choices, not the Qwen brain ([details](docs/text_events_experiment.md)).
+
 ### Does it earn more?
 
 **No.** It earns about the same as the baseline, and simple rules do better.
@@ -127,23 +165,40 @@ Yes. We ran 546 consecutive delivery days (January 2025 to June 2026) without su
 
 One likely reason is our own safeguard. Qwen's first answer was often to carry energy overnight, which paid off in 2025.
 The consistency check rejected many of those answers, and the repair step turned 121 of them back into the baseline
-strategy. In 90 of these cases a consistent carry option was available. Testing this is the next planned experiment.
+strategy. In 90 of these cases a consistent carry option was available.
+
+We then tested a corrected protocol in which the rules recommend and Qwen decides, on 72 recorded situations. It failed
+three of its four criteria and was not adopted. 65 of the 72 decisions were the same as the rules' recommendation
+([details](docs/rules_qwen_experiment.md)).
 
 ### Is the model good at reading text?
 
-Better than rules, but not always safely. These test sets were sealed before any run.
+It reads better than simple rules, but not safely enough to act alone. Every test set here was sealed before any run.
 
 ![Bar chart. Outage notices: rules 27 of 40 correct, Qwen 31, tev1 34. Operator form notes: rules 7 of 18, Qwen 13.](docs/figures/sealed.png)
 
 When the rules are unsure they ask a human, so all 13 of their notice errors were harmless. Of Qwen's 9 notice errors, 8
 were unsafe: it missed a limit or acted when it should not have. That is why code checks every model answer.
 
+Two later tests asked whether Qwen could turn messages into power limits without a person. Both failed, so **neither is
+connected to the system**:
+
+| Test | Qwen | Improved rules | Needed |
+| :--- | :--- | :--- | :--- |
+| Read a notice (80 clear ones, 30 unclear) | 54 of 80 right, 2 wrong actions | 68 of 80 right, 11 wrong actions | 60 of 80, 8 more than the rules, 0 wrong actions |
+| Ask the sender, then read the reply (240 cases) | 18 unsafe, 82 % of the possible capacity recovered | 26 unsafe, 74 % | 0 unsafe, at least 70 %, and a clear lead over the rules |
+
+In the first test tev1, a second small model, checked Qwen's answers. In the second, replies that contradict themselves
+were the hardest: Qwen took one half as the answer in 7 of 15. Details:
+[reading notices](docs/text_events_experiment.md), [asking the sender](docs/clarification_experiment.md).
+
 ### Keep in mind
 
 - The 546 days are **development data**. They show how the system behaves, not what it would earn in future.
 - The exchange and the approvals are simulated in the long run.
-- The faults test stopping safely, not recovery: on days with a power limit the system escalated and submitted no
-  day-ahead plan.
+- In the 546-day run the faults test stopping safely, not recovery: on days with a power limit that version escalated and
+  submitted no day-ahead plan. Planning under a limit came later and has not been run with the Qwen brain.
+- The messages in the two later reading tests were written by a language model. Real ones may be clearer or worse.
 
 Full method and caveats: [docs/brain_system.md](docs/brain_system.md) and
 [docs/sealed_results.md](docs/sealed_results.md).

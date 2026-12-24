@@ -15,15 +15,18 @@ svg { width: 100%; min-width: 960px; display: block; }
 <div class="diagram-container">
 <svg viewBox="0 0 960 536" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
 <title id="architecture-title">How one trading decision is made</title>
-<desc id="architecture-desc">A local language model asks deterministic plant tools for facts and decides; an independent validator and an approval step stand between every decision and the market.</desc>
+<desc id="architecture-desc">A local language model asks deterministic plant tools for facts and decides. Known power limits reach the tools and the independent validator directly. The validator checks reserve offers and the day-ahead plan; the plan also needs an approval. A notice reader was tested but is not connected.</desc>
 <defs><marker id="architecture-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="architecture-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker></defs>
 <rect width="100%" height="100%" fill="#f5f5f5"/>
-<rect x="704" y="136" width="232" height="228" rx="8" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.8" stroke-dasharray="4,4"/>
-<text x="716" y="153" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" font-weight="400">SAFETY CHECKS</text>
+<rect x="692" y="136" width="244" height="236" rx="8" fill="rgba(45,49,66,0.03)" stroke="#4f5d75" stroke-width="0.8" stroke-dasharray="4,4"/>
+<text x="704" y="153" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" font-weight="400">SAFETY CHECKS</text>
 <path d="M 184,200 H 230" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
 <path d="M 392,200 H 438" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
-<path d="M 632,200 H 718" fill="none" stroke="#bf4520" stroke-width="1.3" marker-end="url(#architecture-arrow-accent)"/>
-<text x="668" y="184" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">DECISION</text>
+<path d="M 632,188 H 718" fill="none" stroke="#bf4520" stroke-width="1.3" marker-end="url(#architecture-arrow-accent)"/>
+<text x="662" y="178" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">DECISION</text>
+<path d="M 352,232 V 368 Q 352,376 360,376 H 664 Q 672,376 672,368 V 222 Q 672,214 680,214 H 718" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
+<path d="M 536,376 V 354" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
+<text x="396" y="368" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">POWER LIMITS</text>
 <path d="M 536,160 V 98" fill="none" stroke="#4f5d75" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#architecture-arrow)"/>
 <text x="546" y="133" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" font-weight="400">LATE / INVALID</text>
 <path d="M 632,68 H 812 Q 820,68 820,76 V 166" fill="none" stroke="#4f5d75" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#architecture-arrow)"/>
@@ -31,8 +34,11 @@ svg { width: 100%; min-width: 960px; display: block; }
 <text x="494" y="271" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" font-weight="400">ASK</text>
 <path d="M 568,296 V 242" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
 <text x="578" y="271" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" font-weight="400">FACTS</text>
-<path d="M 820,232 V 286" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
-<path d="M 820,344 V 398" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
+<path d="M 744,232 V 398" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
+<text x="737" y="264" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end" font-weight="400">OFFERS</text>
+<path d="M 848,232 V 286" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
+<text x="856" y="264" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="start" font-weight="400">DA PLAN</text>
+<path d="M 848,352 V 398" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
 <path d="M 720,428 H 634" fill="none" stroke="#4f5d75" stroke-width="1.3" marker-end="url(#architecture-arrow)"/>
 <text x="676" y="412" font-size="10" fill="#5a6580" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">AWARDS</text>
 <path d="M 440,428 H 320 Q 312,428 312,420 V 234" fill="none" stroke="#4f5d75" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#architecture-arrow)"/>
@@ -41,7 +47,7 @@ svg { width: 100%; min-width: 960px; display: block; }
 <rect x="40" y="168" width="144" height="64" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
 <text x="112.0" y="189.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Inputs</text>
 <text x="112.0" y="206.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">prices, forecasts</text>
-<text x="112.0" y="221.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">asset status</text>
+<text x="112.0" y="221.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">power limits</text>
 <rect x="232" y="168" width="160" height="64" rx="6" fill="#f5f5f5"/>
 <rect x="232" y="168" width="160" height="64" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
 <text x="312.0" y="189.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">As-of snapshot</text>
@@ -64,11 +70,12 @@ svg { width: 100%; min-width: 960px; display: block; }
 <rect x="720" y="168" width="200" height="64" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
 <text x="820.0" y="189.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Validator</text>
 <text x="820.0" y="206.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">independent code</text>
-<text x="820.0" y="221.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">can veto any plan</text>
-<rect x="720" y="288" width="200" height="56" rx="6" fill="#f5f5f5"/>
-<rect x="720" y="288" width="200" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
-<text x="820.0" y="313.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Approval</text>
-<text x="820.0" y="330.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">simulated in long runs</text>
+<text x="820.0" y="221.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">can veto offers and plans</text>
+<rect x="776" y="288" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="776" y="288" width="144" height="64" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
+<text x="848.0" y="309.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Approval</text>
+<text x="848.0" y="326.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">simulated in</text>
+<text x="848.0" y="341.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">long runs</text>
 <rect x="720" y="400" width="200" height="56" rx="6" fill="#f5f5f5"/>
 <rect x="720" y="400" width="200" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
 <text x="820.0" y="425.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Market gates</text>
@@ -77,6 +84,11 @@ svg { width: 100%; min-width: 960px; display: block; }
 <rect x="440" y="400" width="192" height="56" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1"/>
 <text x="536.0" y="425.0" font-size="15" fill="#2d3142" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Settlement ledger</text>
 <text x="536.0" y="442.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">replayed delivery</text>
+<rect x="40" y="296" width="144" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="296" width="144" height="64" rx="6" fill="#f5f5f5" stroke="#5a6580" stroke-width="1" stroke-dasharray="2,3"/>
+<text x="112.0" y="317.0" font-size="15" fill="#5a6580" font-family="'Geist', system-ui, sans-serif" text-anchor="middle" font-weight="600">Notice reader</text>
+<text x="112.0" y="334.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">reads messages,</text>
+<text x="112.0" y="349.0" font-size="11" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" font-weight="400">not safe enough</text>
 <line x1="40" y1="488" x2="920" y2="488" stroke="#4f5d75" stroke-opacity="0.25"/>
 <rect x="40" y="504" width="16" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520"/>
 <text x="64" y="513" font-size="11" fill="#4f5d75" font-family="'Geist', system-ui, sans-serif" text-anchor="start" font-weight="400">language model</text>
@@ -84,6 +96,8 @@ svg { width: 100%; min-width: 960px; display: block; }
 <text x="208" y="513" font-size="11" fill="#4f5d75" font-family="'Geist', system-ui, sans-serif" text-anchor="start" font-weight="400">deterministic code</text>
 <line x1="344" y1="509" x2="372" y2="509" stroke="#4f5d75" stroke-width="1.3" stroke-dasharray="5,4"/>
 <text x="380" y="513" font-size="11" fill="#4f5d75" font-family="'Geist', system-ui, sans-serif" text-anchor="start" font-weight="400">fallback or next-day feedback</text>
+<rect x="560" y="504" width="16" height="10" rx="2" fill="#f5f5f5" stroke="#5a6580" stroke-dasharray="2,2"/>
+<text x="584" y="513" font-size="11" fill="#4f5d75" font-family="'Geist', system-ui, sans-serif" text-anchor="start" font-weight="400">tested, not connected</text>
 </svg>
 </div>
 </body>

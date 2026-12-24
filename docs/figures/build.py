@@ -66,13 +66,14 @@ svg {{ width: 100%; min-width: {w}px; display: block; }}
     (HERE / f"{slug}.html").write_text(html)
 
 
-def node(x, y, w, h, name, subs, focal=False):
-    fill, stroke = ("rgba(191,69,32,0.08)", ACCENT) if focal else ("#ffffff", MUTED)
+def node(x, y, w, h, name, subs, focal=False, off=False):
+    fill, stroke = ("rgba(191,69,32,0.08)", ACCENT) if focal else (PAPER, SOFT) if off else ("#ffffff", MUTED)
+    line = f'stroke="{stroke}" stroke-width="1"' + (' stroke-dasharray="2,3"' if off else "")
     top = y + h / 2 + 5 - 8 * len(subs)
     out = [
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{PAPER}"/>',
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1"/>',
-        text(x + w / 2, top, name, 15, weight=600),
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" {line}/>',
+        text(x + w / 2, top, name, 15, SOFT if off else INK, weight=600),
     ]
     out += [text(x + w / 2, top + 17 + 15 * i, s, 11, MUTED, MONO) for i, s in enumerate(subs)]
     return "\n".join(out)
@@ -90,13 +91,16 @@ def architecture():
         return text(x, y, t, 10, SOFT, MONO, anchor)
 
     body = [
-        f'<rect x="704" y="136" width="232" height="228" rx="8" fill="rgba(45,49,66,0.03)" '
+        f'<rect x="692" y="136" width="244" height="236" rx="8" fill="rgba(45,49,66,0.03)" '
         f'stroke="{MUTED}" stroke-width="0.8" stroke-dasharray="4,4"/>',
-        text(716, 153, "SAFETY CHECKS", 10, SOFT, MONO, "start"),
+        text(704, 153, "SAFETY CHECKS", 10, SOFT, MONO, "start"),
         arrow("M 184,200 H 230"),
         arrow("M 392,200 H 438"),
-        arrow("M 632,200 H 718", accent=True),
-        label(668, 184, "DECISION"),
+        arrow("M 632,188 H 718", accent=True),
+        label(662, 178, "DECISION"),
+        arrow("M 352,232 V 368 Q 352,376 360,376 H 664 Q 672,376 672,368 V 222 Q 672,214 680,214 H 718"),
+        arrow("M 536,376 V 354"),
+        label(396, 368, "POWER LIMITS"),
         arrow("M 536,160 V 98", dash=True),
         label(546, 133, "LATE / INVALID", "start"),
         arrow("M 632,68 H 812 Q 820,68 820,76 V 166", dash=True),
@@ -104,21 +108,25 @@ def architecture():
         label(494, 271, "ASK", "end"),
         arrow("M 568,296 V 242"),
         label(578, 271, "FACTS", "start"),
-        arrow("M 820,232 V 286"),
-        arrow("M 820,344 V 398"),
+        arrow("M 744,232 V 398"),
+        label(737, 264, "OFFERS", "end"),
+        arrow("M 848,232 V 286"),
+        label(856, 264, "DA PLAN", "start"),
+        arrow("M 848,352 V 398"),
         arrow("M 720,428 H 634"),
         label(676, 412, "AWARDS"),
         arrow("M 440,428 H 320 Q 312,428 312,420 V 234", dash=True),
         label(302, 340, "NEXT DAY", "end"),
-        node(40, 168, 144, 64, "Inputs", ["prices, forecasts", "asset status"]),
+        node(40, 168, 144, 64, "Inputs", ["prices, forecasts", "power limits"]),
         node(232, 168, 160, 64, "As-of snapshot", ["only what was", "known at the time"]),
         node(440, 40, 192, 56, "Rules fallback", ["deterministic choice"]),
         node(440, 160, 192, 80, "LLM brain", ["Qwen3.5-4B, local", "investigate, decide"], focal=True),
         node(440, 296, 192, 56, "Plant tools", ["optimizer, history"]),
-        node(720, 168, 200, 64, "Validator", ["independent code", "can veto any plan"]),
-        node(720, 288, 200, 56, "Approval", ["simulated in long runs"]),
+        node(720, 168, 200, 64, "Validator", ["independent code", "can veto offers and plans"]),
+        node(776, 288, 144, 64, "Approval", ["simulated in", "long runs"]),
         node(720, 400, 200, 56, "Market gates", ["simulated exchange"]),
         node(440, 400, 192, 56, "Settlement ledger", ["replayed delivery"]),
+        node(40, 296, 144, 64, "Notice reader", ["reads messages,", "not safe enough"], off=True),
         f'<line x1="40" y1="488" x2="920" y2="488" stroke="{MUTED}" stroke-opacity="0.25"/>',
         f'<rect x="40" y="504" width="16" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="{ACCENT}"/>',
         text(64, 513, "language model", 11, MUTED, SANS, "start"),
@@ -126,12 +134,15 @@ def architecture():
         text(208, 513, "deterministic code", 11, MUTED, SANS, "start"),
         f'<line x1="344" y1="509" x2="372" y2="509" stroke="{MUTED}" stroke-width="1.3" stroke-dasharray="5,4"/>',
         text(380, 513, "fallback or next-day feedback", 11, MUTED, SANS, "start"),
+        f'<rect x="560" y="504" width="16" height="10" rx="2" fill="{PAPER}" stroke="{SOFT}" stroke-dasharray="2,2"/>',
+        text(584, 513, "tested, not connected", 11, MUTED, SANS, "start"),
     ]
     page(
         s,
         "How one trading decision is made",
-        "A local language model asks deterministic plant tools for facts and decides; an independent validator and an "
-        "approval step stand between every decision and the market.",
+        "A local language model asks deterministic plant tools for facts and decides. Known power limits reach the "
+        "tools and the independent validator directly. The validator checks reserve offers and the day-ahead plan; the "
+        "plan also needs an approval. A notice reader was tested but is not connected.",
         960,
         536,
         "\n".join(body),
