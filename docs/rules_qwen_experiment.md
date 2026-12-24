@@ -224,6 +224,21 @@ departed from (no card can be compared), and the ladder decides as for the rules
 derates, `scripts/agent/phase2.sh`. Reported: net EUR against `bess`, `rules` and `qwen` with the paired 7-day block bootstrap; how often Qwen departs from the
 recommendation, and what these days earned against the rule; decisions by Qwen, repairs and fallbacks; checks 4, 6 and 7. **No gate, and no conclusion about judgement:**
 these are the days on which the protocol was designed, and step 1 has shown that Qwen partly follows the label.
+
+**Note of 2026-12-24, before the run:** the owner has asked for the run, and its question is the earnings: **does `rules+qwen` reach what the rules earn alone?** Fixed now, for the mean daily
+difference in net EUR `rules+qwen` - `rules` over the 546 days (rules: 515.78 EUR/day) and its 95 % interval:
+
+| Interval | Answer |
+| :--- | :--- |
+| lower end above 0 | earns more than the rules |
+| else, lower end above -5 | reaches the rules |
+| else, upper end below 0 | falls short of the rules |
+| otherwise | not decided by these data |
+
+5 EUR/day is 1 % of the rules' net and about a quarter of their lead over `bess`; an arbitrary engineering value. The answer is about earnings on these days. Reaching the rules by following them is not
+a merit of the model, so the days on which Qwen departed are reported next to it. The adoption rule above does not change.
+The time estimate was wrong: it left out the two day-end calls. At 47 s per call and about 4.7 calls per day it is **about 33 GPU hours**. The run can be interrupted and resumed from its recording;
+interim figures may be shown and decide nothing.
 Expectation, written down now: close to `rules`, because 65 of the 72 decisions were the rule's; a departure from the rule has cost money in the post-hoc analysis above.
 
 ## Appendix: exact texts of `brain/2`

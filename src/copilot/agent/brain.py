@@ -10,7 +10,8 @@ Decision points (docs/brain_system.md): "capacity" at D-1 08:30 (strategy and op
 offers), "day_end" at 10:02 (the day-end posture of the DA plan, after the award).
 
 Brains here are deterministic: FixedBrain (one strategy throughout) and RulesBrain (carry_first, reviewed monthly).
-The LLM brains (Qwen, Haiku) implement the same two methods.
+The LLM brains implement the same two methods: qwen.py (Qwen decides) and advised.py (the rule recommends, Qwen
+decides).
 """
 
 from __future__ import annotations
@@ -125,6 +126,8 @@ class RulesBrain:
 
     def __init__(self):
         self.incumbent = Candidate(strategy="S1", constraint="normal")
+        self.reviewed = False  # whether a monthly review has taken place, and its figure (None: history too short)
+        self.review_figure: float | None = None
 
     @staticmethod
     def _review(packet: dict) -> bool:
@@ -148,6 +151,7 @@ class RulesBrain:
         if self._review(packet):
             h = (results.get("shadow_history") or {}).get("policies") or {}
             s2 = h.get("S2")
+            self.reviewed, self.review_figure = True, (s2 or {}).get("l28_vs_bess")
             if s2 is not None and s2.get("l28_vs_bess") is not None:
                 if s2["l28_vs_bess"] < 0:
                     self.incumbent = Candidate(strategy="S1", constraint="normal")

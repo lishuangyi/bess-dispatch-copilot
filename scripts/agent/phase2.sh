@@ -3,6 +3,9 @@
 #   scripts/agent/phase2.sh arms     # bess and rules brain (CPU, minutes)
 #   scripts/agent/phase2.sh qwen     # Qwen record run (~30 h; re-run the same command to resume)
 #   scripts/agent/phase2.sh replay   # Qwen replay from the recording (check 7)
+# The combination (docs/rules_qwen_experiment.md, addendum), the same days and faults:
+#   scripts/agent/phase2.sh combined          # the rule recommends, Qwen decides (~20 h; re-run to resume)
+#   scripts/agent/phase2.sh combined-replay
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=results/agent/phase2
@@ -22,4 +25,10 @@ case "$1" in
     "${RUN[@]}" --brain qwen --out $OUT/qwen ;;
   replay)
     "${RUN[@]}" --brain qwen --out $OUT/qwen_replay --mode replay --recording $OUT/qwen/qwen_recording.jsonl ;;
+  combined)
+    mkdir -p $OUT/combined
+    "${RUN[@]}" --brain rules+qwen --out $OUT/combined ;;
+  combined-replay)
+    "${RUN[@]}" --brain rules+qwen --out $OUT/combined_replay --mode replay \
+      --recording $OUT/combined/rules_qwen_recording.jsonl ;;
 esac
