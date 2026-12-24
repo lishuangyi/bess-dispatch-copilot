@@ -313,7 +313,7 @@ a48249c44c51af9f659d1b0e6285f343663ab41471e074f4e36237046ad3f846  evals/clarify/
 5356dd27b475573510f6c944a00d443c8df1ba453b1769a96e5b750d0450024d  evals/clarify/site_sheet.yaml
 ```
 
-## Note of 2026-12-24, about 13:55: the phase goes on without Codex
+## Note of 2026-12-24, about 13:45: the phase goes on without Codex
 
 Written after Part B and before any answer of the annotators has been compared with an author's label, with each other or with a reader. The owner decided not to wait for the
 usage limit of Codex to be reset. This replaces the plan in "The labels" above that a new Codex session answers the last 38 cases.
@@ -327,3 +327,23 @@ usage limit of Codex to be reset. This replaces the plan in "The labels" above t
 - If a cell cannot be filled, new blind cases have annotator A only and follow the same rule; the number is reported.
 - Only the selection in `src/copilot/agent/clarify_cases.py` changed for this (an answer registered as absent is accepted and gives no vote); caps, volumes, scoring, readers and gates did not. The file's new
   hash is `0e1c5631c27d0f34e957a8eda752a25ae7345528bedf4f6deca462a23db192b6`.
+
+## The sealed set
+
+Selected and sealed on 2026-12-24 before any reader has seen a case; files and hashes in `evals/clarify/SEALED.sha256`.
+
+| | Before the reply | After the reply |
+| :--- | ---: | ---: |
+| Cases labelled | 304 | 278 (26 have no reply) |
+| Annotator A gives exactly the author's answer | 303 of 304 | 277 of 278 |
+| Annotator B (Codex) gives exactly the author's answer | 301 of 304 | 236 of 240 (38 not answered) |
+| A and B agree | 302 of 304 | 237 of 240 |
+
+- 2 of 304 cases are excluded (O5R-B02, O5X-A01), 62 are the reserve, **240 are in**. Every cell is filled; no swap and no new batch was needed. By author: 60, 57, 61, 62.
+- 207 of the 240 have both votes in both states. 32 of the other 33 are in the group that Codex did not answer.
+- 61 clear or relative replies release block capacity, 38 change no limit, 1 changes a limit without freeing capacity in any block; 36 replies carry an instruction; 66 threads have an earlier message; 107 German, 96 English, 37 mixed.
+- No near copies among the 240 or with the 72 development cases (character n-grams, Jaccard above 0.5).
+- W0 929.6, W1 398.8, **D 530.8 MWh** = 57 % of W0. The stop rule (D below 25 % of W0) does not apply. G1 needs 371.6 MWh recovered with 0 unsafe cases, G2 a lead of
+  53.1 MWh over both `regex` arms.
+
+The high agreement says that the guide leaves little room, not that the cases are like real notices: all texts and most labels come from one model family.
