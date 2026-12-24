@@ -6,9 +6,9 @@
 <title>How one trading decision is made</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root { --surface:#ffffff;--panel:#f6f8fa;--node:#ffffff;--border:#d1d9e0;--ink:#1f2328;--muted:#59636e;--line:#818b98;--grid:#e7ebef;--brain:#2370cd;--qwen:#257de0;--rules:#f47230;--right:#00856b;--asked:#d1d9e0;--unsafe:#dc3c3d; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --surface:#0d1117;--panel:#151b23;--node:#212830;--border:#3d444d;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; } }
-:root[data-theme="dark"] { --surface:#0d1117;--panel:#151b23;--node:#212830;--border:#3d444d;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; }
+:root { --surface:#ffffff;--ink:#1f2328;--muted:#59636e;--line:#818b98;--grid:#e7ebef;--brain:#2370cd;--qwen:#257de0;--rules:#f47230;--right:#00856b;--asked:#d1d9e0;--unsafe:#dc3c3d;--knows-panel:#e8f7f5;--knows-box:#c3ebe6;--knows-edge:#1f9488;--knows-head:#0b665d;--decides-panel:#e8f2fe;--decides-box:#cbe1fb;--decides-edge:#257de0;--decides-head:#1a5cab;--checks-panel:#f2edfd;--checks-box:#ddd1fa;--checks-edge:#8259d0;--checks-head:#5f35b0;--trades-panel:#fdecf4;--trades-box:#fbcfe2;--trades-edge:#d03f82;--trades-head:#9c1f5e;--rules-box:#fddcc6;--rules-edge:#e05a16;--soft:#3b434c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --surface:#0d1117;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d;--knows-panel:#0b2220;--knows-box:#12433e;--knows-edge:#2fa898;--knows-head:#62d6c7;--decides-panel:#0d1e34;--decides-box:#173c68;--decides-edge:#338ced;--decides-head:#7fbbff;--checks-panel:#1b1533;--checks-box:#392d6b;--checks-edge:#9d7ce6;--checks-head:#c6abff;--trades-panel:#2b1220;--trades-box:#5b213f;--trades-edge:#de5d95;--trades-head:#ff9fc9;--rules-box:#5e2c11;--rules-edge:#ee7434;--soft:#cdd5de; } }
+:root[data-theme="dark"] { --surface:#0d1117;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d;--knows-panel:#0b2220;--knows-box:#12433e;--knows-edge:#2fa898;--knows-head:#62d6c7;--decides-panel:#0d1e34;--decides-box:#173c68;--decides-edge:#338ced;--decides-head:#7fbbff;--checks-panel:#1b1533;--checks-box:#392d6b;--checks-edge:#9d7ce6;--checks-head:#c6abff;--trades-panel:#2b1220;--trades-box:#5b213f;--trades-edge:#de5d95;--trades-head:#ff9fc9;--rules-box:#5e2c11;--rules-edge:#ee7434;--soft:#cdd5de; }
 body { margin: 0; background: var(--surface); }
 .diagram-container { width: 100%; overflow-x: auto; }
 svg { width: 100%; min-width: 960px; display: block; font-family: Inter, system-ui, sans-serif; }
@@ -19,69 +19,69 @@ svg { width: 100%; min-width: 960px; display: block; font-family: Inter, system-
 <svg viewBox="0 0 960 488" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
 <title id="architecture-title">How one trading decision is made</title>
 <desc id="architecture-desc">A snapshot of what is known goes to the local language model Qwen, which asks planning tools for facts. An independent validator checks its reserve offers and its day-ahead plan, and the plan also needs an approval. The settled day feeds the next one. Rules take over if the model is late or invalid.</desc>
-<defs><marker id="architecture-line" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--line)"/></marker><marker id="architecture-qwen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--qwen)"/></marker></defs>
+<defs><marker id="architecture-knows-edge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--knows-edge)"/></marker><marker id="architecture-decides-edge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--decides-edge)"/></marker><marker id="architecture-checks-edge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--checks-edge)"/></marker><marker id="architecture-trades-edge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--trades-edge)"/></marker><marker id="architecture-rules-edge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--rules-edge)"/></marker></defs>
 <rect width="100%" height="100%" fill="var(--surface)"/>
-<rect x="8" y="8" width="208" height="472" rx="12" fill="var(--panel)"/>
-<rect x="240" y="8" width="240" height="472" rx="12" fill="var(--panel)"/>
-<rect x="504" y="8" width="212" height="472" rx="12" fill="var(--panel)"/>
-<rect x="740" y="8" width="212" height="472" rx="12" fill="var(--panel)"/>
-<text x="24" y="38" font-size="14" fill="var(--muted)" text-anchor="start" font-weight="600">What it knows</text>
-<text x="256" y="38" font-size="14" fill="var(--muted)" text-anchor="start" font-weight="600">What decides</text>
-<text x="520" y="38" font-size="14" fill="var(--muted)" text-anchor="start" font-weight="600">What checks</text>
-<text x="756" y="38" font-size="14" fill="var(--muted)" text-anchor="start" font-weight="600">Where it trades</text>
-<path d="M 200,236 H 253" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<path d="M 464,236 H 517" fill="none" stroke="var(--qwen)" stroke-width="2.5" marker-end="url(#architecture-qwen)"/>
-<path d="M 700,236 H 753" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<text x="728" y="224" font-size="13" fill="var(--muted)" text-anchor="middle" font-weight="400">offers</text>
-<path d="M 610,286 V 341" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<text x="622" y="318" font-size="13" fill="var(--muted)" text-anchor="start" font-weight="400">plan</text>
-<path d="M 700,378 H 753" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<path d="M 328,286 V 341" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<text x="318" y="318" font-size="13" fill="var(--muted)" text-anchor="end" font-weight="400">asks</text>
-<path d="M 392,344 V 289" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<text x="402" y="318" font-size="13" fill="var(--muted)" text-anchor="start" font-weight="400">facts</text>
-<path d="M 360,186 V 131" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#architecture-line)"/>
-<path d="M 464,96 H 602 Q 610,96 610,104 V 183" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#architecture-line)"/>
-<path d="M 846,286 V 341" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<path d="M 846,412 V 440 Q 846,448 838,448 H 120 Q 112,448 112,440 V 415" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#architecture-line)"/>
-<text x="360" y="440" font-size="13" fill="var(--muted)" text-anchor="middle" font-weight="400">next day</text>
-<path d="M 112,344 V 289" fill="none" stroke="var(--line)" stroke-width="1.5" marker-end="url(#architecture-line)"/>
-<rect x="24" y="64" width="176" height="64" rx="8" fill="var(--panel)" stroke="var(--border)" stroke-dasharray="4,4"/>
-<text x="112.0" y="91.0" font-size="16" fill="var(--muted)" text-anchor="middle" font-weight="600">Notice reader</text>
-<text x="112.0" y="112.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">tested, not connected</text>
-<rect x="24" y="186" width="176" height="100" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<rect x="8" y="8" width="208" height="472" rx="12" fill="var(--knows-panel)"/>
+<rect x="240" y="8" width="240" height="472" rx="12" fill="var(--decides-panel)"/>
+<rect x="504" y="8" width="212" height="472" rx="12" fill="var(--checks-panel)"/>
+<rect x="740" y="8" width="212" height="472" rx="12" fill="var(--trades-panel)"/>
+<text x="24" y="38" font-size="15" fill="var(--knows-head)" text-anchor="start" font-weight="600">What it knows</text>
+<text x="256" y="38" font-size="15" fill="var(--decides-head)" text-anchor="start" font-weight="600">What decides</text>
+<text x="520" y="38" font-size="15" fill="var(--checks-head)" text-anchor="start" font-weight="600">What checks</text>
+<text x="756" y="38" font-size="15" fill="var(--trades-head)" text-anchor="start" font-weight="600">Where it trades</text>
+<path d="M 200,236 H 253" fill="none" stroke="var(--knows-edge)" stroke-width="2" marker-end="url(#architecture-knows-edge)"/>
+<path d="M 464,236 H 517" fill="none" stroke="var(--decides-edge)" stroke-width="3" marker-end="url(#architecture-decides-edge)"/>
+<path d="M 700,236 H 753" fill="none" stroke="var(--checks-edge)" stroke-width="2" marker-end="url(#architecture-checks-edge)"/>
+<text x="728" y="224" font-size="13" fill="var(--soft)" text-anchor="middle" font-weight="400">offers</text>
+<path d="M 610,286 V 341" fill="none" stroke="var(--checks-edge)" stroke-width="2" marker-end="url(#architecture-checks-edge)"/>
+<text x="622" y="318" font-size="13" fill="var(--soft)" text-anchor="start" font-weight="400">plan</text>
+<path d="M 700,378 H 753" fill="none" stroke="var(--checks-edge)" stroke-width="2" marker-end="url(#architecture-checks-edge)"/>
+<path d="M 328,286 V 341" fill="none" stroke="var(--decides-edge)" stroke-width="2" marker-end="url(#architecture-decides-edge)"/>
+<text x="318" y="318" font-size="13" fill="var(--soft)" text-anchor="end" font-weight="400">asks</text>
+<path d="M 392,344 V 289" fill="none" stroke="var(--decides-edge)" stroke-width="2" marker-end="url(#architecture-decides-edge)"/>
+<text x="402" y="318" font-size="13" fill="var(--soft)" text-anchor="start" font-weight="400">facts</text>
+<path d="M 360,186 V 131" fill="none" stroke="var(--decides-edge)" stroke-width="2" stroke-dasharray="5,5" marker-end="url(#architecture-decides-edge)"/>
+<path d="M 464,96 H 602 Q 610,96 610,104 V 183" fill="none" stroke="var(--rules-edge)" stroke-width="2" stroke-dasharray="5,5" marker-end="url(#architecture-rules-edge)"/>
+<path d="M 846,286 V 341" fill="none" stroke="var(--trades-edge)" stroke-width="2" marker-end="url(#architecture-trades-edge)"/>
+<path d="M 846,412 V 440 Q 846,448 838,448 H 120 Q 112,448 112,440 V 415" fill="none" stroke="var(--trades-edge)" stroke-width="2" stroke-dasharray="5,5" marker-end="url(#architecture-trades-edge)"/>
+<text x="360" y="440" font-size="13" fill="var(--soft)" text-anchor="middle" font-weight="400">next day</text>
+<path d="M 112,344 V 289" fill="none" stroke="var(--knows-edge)" stroke-width="2" marker-end="url(#architecture-knows-edge)"/>
+<rect x="24" y="64" width="176" height="64" rx="8" fill="var(--knows-panel)" stroke="var(--knows-edge)" stroke-dasharray="4,4"/>
+<text x="112.0" y="91.0" font-size="16" fill="var(--knows-head)" text-anchor="middle" font-weight="600">Notice reader</text>
+<text x="112.0" y="112.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">tested, not connected</text>
+<rect x="24" y="186" width="176" height="100" rx="8" fill="var(--knows-box)" stroke="var(--knows-edge)"/>
 <text x="112.0" y="211.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Snapshot</text>
-<text x="112.0" y="232.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">prices and forecasts</text>
-<text x="112.0" y="252.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">known power limits</text>
-<text x="112.0" y="272.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">nothing from later</text>
-<rect x="24" y="344" width="176" height="68" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="112.0" y="232.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">prices and forecasts</text>
+<text x="112.0" y="252.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">known power limits</text>
+<text x="112.0" y="272.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">nothing from later</text>
+<rect x="24" y="344" width="176" height="68" rx="8" fill="var(--knows-box)" stroke="var(--knows-edge)"/>
 <text x="112.0" y="373.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Settlement</text>
-<text x="112.0" y="394.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">result, charge level</text>
-<rect x="256" y="64" width="208" height="64" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="112.0" y="394.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">result, charge level</text>
+<rect x="256" y="64" width="208" height="64" rx="8" fill="var(--rules-box)" stroke="var(--rules-edge)"/>
 <text x="360.0" y="91.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Rules fallback</text>
-<text x="360.0" y="112.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">if late or invalid</text>
+<text x="360.0" y="112.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">if late or invalid</text>
 <rect x="256" y="186" width="208" height="100" rx="8" fill="var(--brain)"/>
 <text x="360.0" y="222.0" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">Qwen3.5-4B</text>
 <text x="360.0" y="243.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="400">08:30  how much to offer</text>
 <text x="360.0" y="263.0" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="400">10:02  charge at day end</text>
-<rect x="256" y="344" width="208" height="68" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<rect x="256" y="344" width="208" height="68" rx="8" fill="var(--decides-box)" stroke="var(--decides-edge)"/>
 <text x="360.0" y="373.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Planning tools</text>
-<text x="360.0" y="394.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">optimizer, history</text>
-<rect x="520" y="186" width="180" height="100" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="360.0" y="394.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">optimizer, history</text>
+<rect x="520" y="186" width="180" height="100" rx="8" fill="var(--checks-box)" stroke="var(--checks-edge)"/>
 <text x="610.0" y="211.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Validator</text>
-<text x="610.0" y="232.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">independent code</text>
-<text x="610.0" y="252.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">can veto offers</text>
-<text x="610.0" y="272.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">and plans</text>
-<rect x="520" y="344" width="180" height="68" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="610.0" y="232.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">independent code</text>
+<text x="610.0" y="252.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">can veto offers</text>
+<text x="610.0" y="272.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">and plans</text>
+<rect x="520" y="344" width="180" height="68" rx="8" fill="var(--checks-box)" stroke="var(--checks-edge)"/>
 <text x="610.0" y="373.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Approval</text>
-<text x="610.0" y="394.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">simulated in long runs</text>
-<rect x="756" y="186" width="180" height="100" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="610.0" y="394.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">simulated in long runs</text>
+<rect x="756" y="186" width="180" height="100" rx="8" fill="var(--trades-box)" stroke="var(--trades-edge)"/>
 <text x="846.0" y="221.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">aFRR auction</text>
-<text x="846.0" y="242.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">offers by 09:00</text>
-<text x="846.0" y="262.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">result at 10:00</text>
-<rect x="756" y="344" width="180" height="68" rx="8" fill="var(--node)" stroke="var(--border)"/>
+<text x="846.0" y="242.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">offers by 09:00</text>
+<text x="846.0" y="262.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">result at 10:00</text>
+<rect x="756" y="344" width="180" height="68" rx="8" fill="var(--trades-box)" stroke="var(--trades-edge)"/>
 <text x="846.0" y="373.0" font-size="16" fill="var(--ink)" text-anchor="middle" font-weight="600">Day-ahead market</text>
-<text x="846.0" y="394.0" font-size="14" fill="var(--muted)" text-anchor="middle" font-weight="400">plan fixed at 12:00</text>
+<text x="846.0" y="394.0" font-size="14" fill="var(--soft)" text-anchor="middle" font-weight="400">plan fixed at 12:00</text>
 </svg>
 </div>
 </body>
