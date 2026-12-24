@@ -97,7 +97,10 @@ exactly, without a GPU.
 
 ## How it works
 
-![Inputs pass through an as-of snapshot to the LLM brain, which asks plant tools for facts. Known power limits go straight to the plant tools and to the validator. The validator checks the reserve offers and the day-ahead plan, and the plan also needs an approval, before they reach the market gates. A settlement ledger feeds the next day. A rules fallback replaces late or invalid answers. A notice reader was tested but is not connected.](docs/figures/architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/architecture-dark.png">
+  <img src="docs/figures/architecture.png" alt="How one trading decision is made. A snapshot of what is known goes to the Qwen model, which asks planning tools for facts. An independent validator checks its reserve offers for the aFRR auction and its plan for the day-ahead market; the plan also needs an approval. The settled day feeds the next one. A rules fallback replaces late or invalid answers. A notice reader was tested but is not connected.">
+</picture>
 
 The model answers in two short steps. First it **investigates**: it names its concern and up to two strategies to
 compare. Then it **decides**, using only options the tools have evaluated. Every step is written to a tamper-evident log.
@@ -141,10 +144,10 @@ rules brain and of the baseline, and 90 replayed days of the Qwen brain, give th
 Yes, if it knows about the limit before the offers go out at 09:00. We put 6 different limits on 24 days, each arriving
 at different times:
 
-| The limit becomes known | Runs | Approved plan | Escalated to a person |
-| :--- | ---: | ---: | ---: |
-| before 09:00 | 288 | 262 | 26 |
-| after the auction | 288 | 22 | 266 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/limits-dark.png">
+  <img src="docs/figures/limits.png" alt="Stacked bars, 288 runs each. Limit known before 09:00: 262 approved plans, 26 escalated to a person. Known after the auction: 22 approved plans, 266 escalated.">
+</picture>
 
 The 26 early escalations are days on which the FCR share, fixed at 08:00, no longer fits under the limit. After the
 auction the sold reserve can no longer be changed, so most late limits need a person. Another 288 runs in which the limit
@@ -155,7 +158,10 @@ This test used the rules' choices, not the Qwen brain ([details](docs/text_event
 
 **No.** It earns about the same as the baseline, and simple rules do better.
 
-![Line chart from January 2025 to June 2026. The rules brain climbs to about 12,200 EUR above the bess baseline, while the Qwen brain stays close to it and ends 411 EUR above.](docs/figures/cumulative.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cumulative-dark.png">
+  <img src="docs/figures/cumulative.png" alt="Line chart from January 2025 to June 2026. The rules brain climbs to about 12,200 EUR above the baseline, while the Qwen brain stays close to it and ends 411 EUR above.">
+</picture>
 
 | Who decides | Net per day | Compared with the baseline (95 % interval) |
 | :--- | ---: | ---: |
@@ -175,7 +181,10 @@ three of its four criteria and was not adopted. 65 of the 72 decisions were the 
 
 It reads better than simple rules, but not safely enough to act alone. Every test set here was sealed before any run.
 
-![Bar chart. Outage notices: rules 27 of 40 correct, Qwen 31, tev1 34. Operator form notes: rules 7 of 18, Qwen 13.](docs/figures/sealed.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/reading-dark.png">
+  <img src="docs/figures/reading.png" alt="Stacked bars. Outage notices, 40: rules 27 right and 13 asked a person; Qwen 31 right, 1 asked, 8 unsafe; tev1 34 right, 5 asked, 1 unsafe. Operator notes, 18: rules 7 right and 11 asked; Qwen 13 right and 5 asked.">
+</picture>
 
 When the rules are unsure they ask a human, so all 13 of their notice errors were harmless. Of Qwen's 9 notice errors, 8
 were unsafe: it missed a limit or acted when it should not have. That is why code checks every model answer.
