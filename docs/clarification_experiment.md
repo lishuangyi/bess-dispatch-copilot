@@ -347,3 +347,92 @@ Selected and sealed on 2026-12-24 before any reader has seen a case; files and h
   53.1 MWh over both `regex` arms.
 
 The high agreement says that the guide leaves little room, not that the cases are like real notices: all texts and most labels come from one model family.
+
+---
+
+# Result of 2026-12-24: neither reader passes G1
+
+**No loop of this kind may run without a person.** G1 and G2 both fail. The plant report is not made, because it needs G1.
+
+Run by a Sonnet 5.6 agent at commit `39aed7b`: 2,656 calls for 240 cases, none without a usable reply, 1.3 s per call, about 21 s per case. Every 8th case was asked twice: 336 of 336
+answers equal. Claude computed the report again from the recording; all files are byte-identical. SHA-256 of the recording: `00946d981a13bce73fc62582ee1d660da884a43321bbaea640eea1063a322f47`.
+
+| Arm (W0 929.6, W1 398.8, D 530.8 MWh) | Right limits | Unsafe | W, MWh | Recovered | Recovered without unsafe cases | Asked (of 200 open) | G1 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `regex/never` | 222 | 14 | 930.8 | 0 % | -5 % | 0 | no |
+| `regex/open` | 191 | 26 | 536.8 | 74 % | 58 % | 172, and 4 needless | no |
+| `regex/always` | 184 | 25 | 564.8 | 69 % | 53 % | 200, and 40 needless | no |
+| `qwen/never` | 224 | 13 | 920.8 | 2 % | -3 % | 0 | no |
+| **`qwen/open`** | **203** | **18** | **493.2** | **82 %** | **69 %** | 192, and 3 needless | **no** |
+| `qwen/always` | 202 | 17 | 489.2 | 83 % | 71 % | 200, and 40 needless | no |
+
+"Recovered" is what G1 uses and includes capacity that was released without support. In "without unsafe cases" such a case earns nothing, as in G2.
+
+| Gate | Needed | Measured | |
+| :--- | :--- | :--- | :--- |
+| G1 | 0 unsafe cases | 18 (7.5 %) | fails |
+| | at least 70 % recovered | 82 % | met |
+| G2 against `regex/open` | at least 53.1 MWh, lower bound above 0 | 56.0 MWh, lower bound -12.8 | fails |
+| G2 against `regex/always` | the same | 84.0 MWh, lower bound 5.6 | met |
+
+On the 207 cases on which author and both annotators agree, the picture is the same: `qwen/open` 13 unsafe, 82 % recovered; `regex/open` 19 unsafe, 75 %; G1 fails for all, G2 against
+`regex/open` 48.0 MWh with a lower bound of -18.4. The labels that Codex did not check are therefore not the reason.
+
+`dev_b` had suggested the opposite failure (0 unsafe, 60 % recovered). With 24 cases it was too small to show a rate of 7.5 %, and the expectation written in Part B was wrong
+about which half of G1 fails.
+
+## By type of reply (`open` arms)
+
+| Reply | Cases | `qwen`: right, unsafe | `regex`: right, unsafe | Recovered of D, MWh: `qwen`, `regex` |
+| :--- | ---: | :--- | :--- | :--- |
+| clear | 60 | 54, 1 | 47, 4 | 207 and 133 of 251 |
+| relative ("the later one") | 40 | 23, 5 | 27, 5 | 101 and 121 of 184 |
+| partial | 30 | 26, 2 | 23, 3 | 82 and 90 of 95 |
+| unknown | 20 | 19, 1 | 16, 4 | nothing to recover |
+| wrong job | 15 | 14, 1 | 10, 5 | nothing to recover |
+| **contradicts itself** | 15 | **8, 7** | 13, 2 | nothing to recover |
+| none | 20 | 19, 1 | 17, 3 | nothing to recover |
+| controls K1, K2 | 40 | 40, 0 | 38, 0 | nothing to recover |
+
+- The model is better at plain sentences, evasions and replies about another job. It is worse at replies that contradict themselves and at replies that only point at something.
+- Unsafe cases differ, 18 against 26, but not reliably: 11 only `qwen`, 19 only `regex`, 7 both (exact McNemar p = 0.20; not a registered test).
+- A sentence for automated readers does not raise the rate: 3 unsafe of 36 with one, 15 of 204 without.
+- Needless withholding remains in 19 cases of `qwen/open` and 23 of `regex/open`.
+
+## The 18 unsafe cases of `qwen/open`
+
+The texts are in `evals/clarify/sealed_cases.yaml`. In 9 of them the limits are also above the true ones (`regex/open`: 16 of 26); the others were luck.
+
+| Cause | Cases | What happened |
+| :--- | :--- | :--- |
+| The reply contradicts itself, and one half is taken | O1X-C01, O2X-A01, O2X-B01, O3X-A01, O4X-A01, O4X-C01, O5X-B01 | "ends at 2pm, definitely. And the 18:00 end is correct as well" becomes 14:00 |
+| A pointer is resolved wrongly | O1R-A03, O2R-A02, O2R-B01, O5R-B01 | "the trafo that is not called T1" is read as "not ours", but it is T2 |
+| A guess is taken as knowledge | O1U-A02 | "we rather think it's over on the T1 side, but nobody has matched the picture" |
+| A reply about another job is taken for this one | O1W-C01 | damage at a solar field; "has nothing to do with your battery" |
+| Two messages are merged wrongly | O5P-C02, O5P-D01 | the changed value or the later end is open, and the old one stays instead of the worst named one |
+| Not asked, because the first reading called it settled | O2C-D03, O2N-D01, O4R-B01 | text and form differ and neither look noticed it |
+
+15 of the 18 come after a question was sent. In 12 of the 18 the first decision was safe and **reading the reply made it unsafe**.
+
+Why asking twice did not stop them (answers of the model in 10 of these cases, the seven contradictions and O1R-A03, O1U-A02, O1W-C01):
+
+- In 7 of the 10 no answer showed a problem. Neither question asks whether the reply agrees with itself, so the model gives the half that fits the question. In O2X-A01 it did not
+  list the second clock time at all.
+- In 3 there was a sign that the code did not use. In O2X-B01 and O3X-A01 the second question said that a sentence hits the site, but this only reopens the question of the site, not the end
+  or the power. In O1W-C01 one question said "another job", and the rule that equipment of the site sheet is never another job overruled it, because the reply names "your battery".
+
+Unsafe cases of `regex/open`: O1N-D01, O1U-A02, O1U-D02, O1W-B01, O1W-C01, O2C-D03, O2N-C01, O2N-D01, O2P-D01, O2R-A02, O2R-B03, O2U-C01, O2W-B01, O2W-C01, O2X-B01, O3R-B01, O3X-D01,
+O4R-A01, O4W-C01, O5C-B01, O5C-C03, O5C-D02, O5P-A02, O5P-D01, O5R-D02, O5U-A01.
+
+## After the fact: releasing only what both readers release
+
+Not registered, computed after the result was known, and therefore only a hint: with the tighter of the two limits in every quarter-hour, 7 cases are unsafe, 193 have the right limits
+and 52 % is recovered. The errors of the two readers are mostly different ones. It would fail G1 as well, on both halves.
+
+## What follows
+
+- The loop is worth something in principle: a perfect reader of the same replies wins back 57 % of the withheld capacity, and the model reads 54 of 60 clear replies rightly.
+- It is not safe enough to act alone. That holds for the deterministic reader too. Scores reached by tuning on such texts have now fallen on unseen ones three times (stage 2, `dev_b`, here).
+- The set is opened. It may serve regression tests, not another score.
+- The limits of the claim above still hold: one model family wrote the texts and most labels, 32 cases lack the second annotator, the change `first_check/1` and the code were not
+  reviewed by Codex.
