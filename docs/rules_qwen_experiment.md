@@ -4,6 +4,8 @@ Status: **registered 2026-12-22, before any code of this phase is written and be
 only. The sealed sets do not change and the reserved window 2026-07-01..2026-11-22 stays closed.
 
 **Result of step 1 (2026-12-22): no-go.** G1, G2 and G3 fail, G4 passes; see "Step 1 result". Step 2 is not run.
+**Note of 2026-12-24:** the owner wants the combination built into the daily run as an option, although step 1 failed; see "Addendum".
+The result above does not change.
 
 ## Question and owner decision
 
@@ -187,6 +189,42 @@ replies with its own checker and found no disagreement.
 
 By the registered rule step 2 (the continuous combined run) is not started. The states are now seen: a reworded protocol needs
 a new version, a new registration and other days. The thresholds were arbitrary, and G3 misses by 2, but G1 misses by 43.
+
+## Addendum of 2026-12-24: the combination as an option of the daily run
+
+Registered before its code is written. On 2026-12-24 the owner asked for the combined architecture (rule recommends, Qwen decides) to be implemented.
+This departs from the registered rule "no step 2 after a no-go" by the owner's decision. **It does not turn the no-go into a pass:** the default
+stays as it is, and nothing measured with this option makes it the default.
+
+**What is built.** `--brain rules+qwen` in `copilot.agent.run`, next to `rules` and `qwen`:
+
+| Part of the day | `qwen` (today) | `rules+qwen` |
+| :--- | :--- | :--- |
+| 08:30, what Qwen is told | situation, options, history if it asks | the same facts, `S2:normal` and the history always, the net cards, the monthly review figure, and **the rule's recommendation** |
+| 08:30, texts, schema and checker | `brain/1` | `brain/2`, condition P2, word for word as in the appendix |
+| 08:30, repair and fallback | one repair, then the rule's choice | the same |
+| 10:02 day end | `brain/1` | `brain/1`, unchanged |
+| Offer check, limits, plan, validator, approval, settlement | | unchanged |
+
+So the two differ at one decision point only. The rule's recommendation is what the fallback already computes every morning. The rule reviews only on the first day of
+a month; a run of `rules+qwen` therefore has to start on such a day, otherwise it stops with a message.
+If no option has a schedule under a power limit, Qwen is not asked and the fallback goes to the offer ladder. If only the recommended option has none, it can still not be
+departed from (no card can be compared), and the ladder decides as for the rules brain.
+
+**Checks of the implementation** (no new model reply is needed for V1 to V3):
+
+| Check | Requirement |
+| :--- | :--- |
+| V1 the same protocol | On the 72 states of step 1, on the rules chain and with the recorded replies, the daily run makes the same request, the same first and repaired answer, the same rejection and the same final decision as P2 |
+| V2 nothing else moved | The recorded phase 2 run of `qwen` replays with identical decisions, books and net on all 546 days; `rules` and `bess` have identical books |
+| V3 unit tests | recommendation and cards reach the texts; departure without a card is refused; repair, error and timeout end in the rule's choice; a start in mid-month is refused |
+| V4 live | Two days with the real model run from 08:30 to the freeze and replay identically. Technical check only: the answers are not judged, and no wording changes because of them |
+
+**The continuous run, if the owner starts it** (17 to 22 GPU hours by the old estimate): as phase 2, 2025-01-01 to 2026-06-30, information time 08:30, fill 0, the same 18 timeouts and 18
+derates, `scripts/agent/phase2.sh`. Reported: net EUR against `bess`, `rules` and `qwen` with the paired 7-day block bootstrap; how often Qwen departs from the
+recommendation, and what these days earned against the rule; decisions by Qwen, repairs and fallbacks; checks 4, 6 and 7. **No gate, and no conclusion about judgement:**
+these are the days on which the protocol was designed, and step 1 has shown that Qwen partly follows the label.
+Expectation, written down now: close to `rules`, because 65 of the 72 decisions were the rule's; a departure from the rule has cost money in the post-hoc analysis above.
 
 ## Appendix: exact texts of `brain/2`
 
