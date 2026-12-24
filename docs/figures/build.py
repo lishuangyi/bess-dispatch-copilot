@@ -1,41 +1,64 @@
-"""Build the README figures as self-contained HTML files with inline SVG (standard library only).
+"""Build the README figures: self-contained HTML files with inline SVG, and a light and a dark PNG of each.
 
-    python docs/figures/build.py
+    python docs/figures/build.py                   # the HTML files (standard library only)
+    python docs/figures/build.py --chrome PATH     # and the PNGs, 2x screenshots by a headless Chrome
 
-Writes architecture.html, cumulative.html and sealed.html next to this file. The PNGs in the README are 2x
-screenshots of these pages. cumulative.html reads phase2_monthly.csv: monthly net EUR per arm, summed from the
-phase 2 run (docs/brain_system.md).
+Writes architecture, cumulative, limits and reading next to this file. cumulative reads phase2_monthly.csv: monthly
+net EUR per arm, summed from the phase 2 run (docs/brain_system.md). The other numbers are from
+docs/text_events_experiment.md (limits, run 2) and docs/sealed_results.md (reading).
+
+Colours keep their meaning in every figure: blue is Qwen, orange the rules; green, grey and red are outcomes.
 """
 
+import argparse
 import csv
+import subprocess
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PAPER, INK, MUTED, SOFT, ACCENT, SAGE, BLUE = (
-    "#f5f5f5",
-    "#2d3142",
-    "#4f5d75",
-    "#5a6580",
-    "#bf4520",
-    "#7c8f6f",
-    "#5e7a9b",
-)
-SANS, MONO = "'Geist', system-ui, sans-serif", "'Geist Mono', ui-monospace, monospace"
-FONTS = "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+WIDTH = 960
+# role: (light, dark)
+THEME = {
+    "surface": ("#ffffff", "#0d1117"),
+    "panel": ("#f6f8fa", "#151b23"),
+    "node": ("#ffffff", "#212830"),
+    "border": ("#d1d9e0", "#3d444d"),
+    "ink": ("#1f2328", "#f0f6fc"),
+    "muted": ("#59636e", "#9198a1"),
+    "line": ("#818b98", "#7d8590"),
+    "grid": ("#e7ebef", "#262c36"),
+    "brain": ("#2370cd", "#2370cd"),
+    "qwen": ("#257de0", "#338ced"),
+    "rules": ("#f47230", "#e76624"),
+    "right": ("#00856b", "#00876c"),
+    "asked": ("#d1d9e0", "#484f58"),
+    "unsafe": ("#dc3c3d", "#dc3c3d"),
+}
+FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
 
 
-def text(x, y, s, size=12, fill=INK, font=SANS, anchor="middle", weight=400):
-    return (
-        f'<text x="{x}" y="{y}" font-size="{size}" fill="{fill}" font-family="{font}" '
-        f'text-anchor="{anchor}" font-weight="{weight}">{s}</text>'
-    )
+def text(x, y, s, size=14, fill="muted", anchor="middle", weight=400):
+    colour = fill if fill.startswith("#") else f"var(--{fill})"
+    style = f'font-size="{size}" fill="{colour}" text-anchor="{anchor}" font-weight="{weight}"'
+    return f'<text x="{x}" y="{y}" {style}>{s}</text>'
 
 
-def page(slug, title, desc, w, h, body):
+def rect(x, y, w, h, fill, stroke=None, rx=8, extra=""):
+    edge = f' stroke="var(--{stroke})"' if stroke else ""
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="var(--{fill})"{edge}{extra}/>'
+
+
+def head(title, sub):
+    return [text(24, 36, title, 19, "ink", "start", 600), text(24, 60, sub, 14, "muted", "start")]
+
+
+def page(slug, title, desc, h, body):
+    light, dark = ("".join(f"--{k}:{v[i]};" for k, v in THEME.items()) for i in (0, 1))
     marks = "".join(
-        f'<marker id="{slug}-{n}" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">'
-        f'<polygon points="0 0, 8 3, 0 6" fill="{c}"/></marker>'
-        for n, c in (("arrow", MUTED), ("arrow-accent", ACCENT))
+        f'<marker id="{slug}-{n}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" '
+        f'markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--{n})"/></marker>'
+        for n in ("line", "qwen")
     )
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -45,96 +68,99 @@ def page(slug, title, desc, w, h, body):
 <title>{title}</title>
 <link href="{FONTS}" rel="stylesheet">
 <style>
-body {{ margin: 0; background: {PAPER}; }}
+:root {{ {light} }}
+@media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ {dark} }} }}
+:root[data-theme="dark"] {{ {dark} }}
+body {{ margin: 0; background: var(--surface); }}
 .diagram-container {{ width: 100%; overflow-x: auto; }}
-svg {{ width: 100%; min-width: {w}px; display: block; }}
+svg {{ width: 100%; min-width: {WIDTH}px; display: block; font-family: Inter, system-ui, sans-serif; }}
 </style>
 </head>
 <body>
 <div class="diagram-container">
-<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="{slug}-title {slug}-desc">
+<svg viewBox="0 0 {WIDTH} {h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="{slug}-title {slug}-desc">
 <title id="{slug}-title">{title}</title>
 <desc id="{slug}-desc">{desc}</desc>
 <defs>{marks}</defs>
-<rect width="100%" height="100%" fill="{PAPER}"/>
-{body}
+<rect width="100%" height="100%" fill="var(--surface)"/>
+{chr(10).join(body)}
 </svg>
 </div>
 </body>
 </html>
 """
     (HERE / f"{slug}.html").write_text(html)
-
-
-def node(x, y, w, h, name, subs, focal=False):
-    fill, stroke = ("rgba(191,69,32,0.08)", ACCENT) if focal else ("#ffffff", MUTED)
-    top = y + h / 2 + 5 - 8 * len(subs)
-    out = [
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{PAPER}"/>',
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-width="1"/>',
-        text(x + w / 2, top, name, 15, weight=600),
-    ]
-    out += [text(x + w / 2, top + 17 + 15 * i, s, 11, MUTED, MONO) for i, s in enumerate(subs)]
-    return "\n".join(out)
+    return slug, h
 
 
 def architecture():
-    s = "architecture"
+    def node(x, y, w, h, name, subs, kind="node"):
+        focal, off = kind == "brain", kind == "off"
+        box = rect(x, y, w, h, "brain") if focal else rect(x, y, w, h, "panel" if off else "node", "border")
+        if off:
+            box = box.replace("/>", ' stroke-dasharray="4,4"/>')
+        size = 18 if focal else 16
+        top = y + (h - (size + 20 * len(subs))) / 2 + size - 3
+        ink, soft = ("#ffffff", "#ffffff") if focal else ("muted", "muted") if off else ("ink", "muted")
+        lines = [text(x + w / 2, top + 21 + 20 * i, s, 14, soft) for i, s in enumerate(subs)]
+        return "\n".join([box, text(x + w / 2, top, name, size, ink, weight=600), *lines])
 
-    def arrow(d, accent=False, dash=False):
-        c, m = (ACCENT, "arrow-accent") if accent else (MUTED, "arrow")
-        dashed = ' stroke-dasharray="5,4"' if dash else ""
-        return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="1.3"{dashed} marker-end="url(#{s}-{m})"/>'
+    def arrow(d, kind="line", dash=False):
+        dashed = ' stroke-dasharray="5,5"' if dash else ""
+        width = 2.5 if kind == "qwen" else 1.5
+        return (
+            f'<path d="{d}" fill="none" stroke="var(--{kind})" stroke-width="{width}"{dashed} '
+            f'marker-end="url(#architecture-{kind})"/>'
+        )
 
-    def label(x, y, t, anchor="middle"):
-        return text(x, y, t, 10, SOFT, MONO, anchor)
-
-    body = [
-        f'<rect x="704" y="136" width="232" height="228" rx="8" fill="rgba(45,49,66,0.03)" '
-        f'stroke="{MUTED}" stroke-width="0.8" stroke-dasharray="4,4"/>',
-        text(716, 153, "SAFETY CHECKS", 10, SOFT, MONO, "start"),
-        arrow("M 184,200 H 230"),
-        arrow("M 392,200 H 438"),
-        arrow("M 632,200 H 718", accent=True),
-        label(668, 184, "DECISION"),
-        arrow("M 536,160 V 98", dash=True),
-        label(546, 133, "LATE / INVALID", "start"),
-        arrow("M 632,68 H 812 Q 820,68 820,76 V 166", dash=True),
-        arrow("M 504,240 V 294"),
-        label(494, 271, "ASK", "end"),
-        arrow("M 568,296 V 242"),
-        label(578, 271, "FACTS", "start"),
-        arrow("M 820,232 V 286"),
-        arrow("M 820,344 V 398"),
-        arrow("M 720,428 H 634"),
-        label(676, 412, "AWARDS"),
-        arrow("M 440,428 H 320 Q 312,428 312,420 V 234", dash=True),
-        label(302, 340, "NEXT DAY", "end"),
-        node(40, 168, 144, 64, "Inputs", ["prices, forecasts", "asset status"]),
-        node(232, 168, 160, 64, "As-of snapshot", ["only what was", "known at the time"]),
-        node(440, 40, 192, 56, "Rules fallback", ["deterministic choice"]),
-        node(440, 160, 192, 80, "LLM brain", ["Qwen3.5-4B, local", "investigate, decide"], focal=True),
-        node(440, 296, 192, 56, "Plant tools", ["optimizer, history"]),
-        node(720, 168, 200, 64, "Validator", ["independent code", "can veto any plan"]),
-        node(720, 288, 200, 56, "Approval", ["simulated in long runs"]),
-        node(720, 400, 200, 56, "Market gates", ["simulated exchange"]),
-        node(440, 400, 192, 56, "Settlement ledger", ["replayed delivery"]),
-        f'<line x1="40" y1="488" x2="920" y2="488" stroke="{MUTED}" stroke-opacity="0.25"/>',
-        f'<rect x="40" y="504" width="16" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="{ACCENT}"/>',
-        text(64, 513, "language model", 11, MUTED, SANS, "start"),
-        f'<rect x="184" y="504" width="16" height="10" rx="2" fill="#ffffff" stroke="{MUTED}"/>',
-        text(208, 513, "deterministic code", 11, MUTED, SANS, "start"),
-        f'<line x1="344" y1="509" x2="372" y2="509" stroke="{MUTED}" stroke-width="1.3" stroke-dasharray="5,4"/>',
-        text(380, 513, "fallback or next-day feedback", 11, MUTED, SANS, "start"),
+    panels = (
+        (8, 208, "What it knows"),
+        (240, 240, "What decides"),
+        (504, 212, "What checks"),
+        (740, 212, "Where it trades"),
+    )
+    body = [rect(x, 8, w, 472, "panel", rx=12) for x, w, _ in panels]
+    body += [text(x + 16, 38, name, 14, "muted", "start", 600) for x, _, name in panels]
+    body += [
+        # the main path
+        arrow("M 200,236 H 253"),
+        arrow("M 464,236 H 517", "qwen"),
+        arrow("M 700,236 H 753"),
+        text(728, 224, "offers", 13),
+        arrow("M 610,286 V 341"),
+        text(622, 318, "plan", 13, anchor="start"),
+        arrow("M 700,378 H 753"),
+        # the brain and its tools
+        arrow("M 328,286 V 341"),
+        text(318, 318, "asks", 13, anchor="end"),
+        arrow("M 392,344 V 289"),
+        text(402, 318, "facts", 13, anchor="start"),
+        # fallback, and the way back to the next morning
+        arrow("M 360,186 V 131", dash=True),
+        arrow("M 464,96 H 602 Q 610,96 610,104 V 183", dash=True),
+        arrow("M 846,286 V 341"),
+        arrow("M 846,412 V 440 Q 846,448 838,448 H 120 Q 112,448 112,440 V 415", dash=True),
+        text(360, 440, "next day", 13),
+        arrow("M 112,344 V 289"),
+        node(24, 64, 176, 64, "Notice reader", ["tested, not connected"], "off"),
+        node(24, 186, 176, 100, "Snapshot", ["prices and forecasts", "known power limits", "nothing from later"]),
+        node(24, 344, 176, 68, "Settlement", ["result, charge level"]),
+        node(256, 64, 208, 64, "Rules fallback", ["if late or invalid"]),
+        node(256, 186, 208, 100, "Qwen3.5-4B", ["08:30  how much to offer", "10:02  charge at day end"], "brain"),
+        node(256, 344, 208, 68, "Planning tools", ["optimizer, history"]),
+        node(520, 186, 180, 100, "Validator", ["independent code", "can veto offers", "and plans"]),
+        node(520, 344, 180, 68, "Approval", ["simulated in long runs"]),
+        node(756, 186, 180, 100, "aFRR auction", ["offers by 09:00", "result at 10:00"]),
+        node(756, 344, 180, 68, "Day-ahead market", ["plan fixed at 12:00"]),
     ]
-    page(
-        s,
+    return page(
+        "architecture",
         "How one trading decision is made",
-        "A local language model asks deterministic plant tools for facts and decides; an independent validator and an "
-        "approval step stand between every decision and the market.",
-        960,
-        536,
-        "\n".join(body),
+        "A snapshot of what is known goes to the local language model Qwen, which asks planning tools for facts. An "
+        "independent validator checks its reserve offers and its day-ahead plan, and the plan also needs an approval. "
+        "The settled day feeds the next one. Rules take over if the model is late or invalid.",
+        488,
+        body,
     )
 
 
@@ -144,8 +170,7 @@ def cumulative():
     for r in rows:
         for k, v in lead.items():
             v.append(v[-1] + float(r[k]) - float(r["bess"]))
-    x0, x1, y0, y1, top = 80, 836, 340, 60, 14000
-    n = len(rows)
+    x0, x1, y0, y1, top, n = 64, 800, 372, 92, 14000, len(rows)
 
     def px(i):
         return round(x0 + (x1 - x0) * i / n, 1)
@@ -153,69 +178,123 @@ def cumulative():
     def py(v):
         return round(y0 - (y0 - y1) * v / top, 1)
 
-    body = [text(x0, 32, "Cumulative net result compared with the bess baseline (EUR)", 15, anchor="start", weight=600)]
-    for v in range(0, top + 1, 2000):
-        body.append(f'<line x1="{x0}" y1="{py(v)}" x2="{x1}" y2="{py(v)}" stroke="{MUTED}" stroke-opacity="0.16"/>')
-        body.append(text(x0 - 10, py(v) + 4, f"{v:,}", 11, MUTED, MONO, "end"))
-    names = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-    for i in range(1, n + 1, 1):
-        if i % 3 == 0:
-            y, m = rows[i - 1]["month"].split("-")
-            body.append(text(px(i), y0 + 22, f"{names[int(m) - 1]} {y}", 11, MUTED, MONO))
-    body.append(f'<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y0}" stroke="{INK}" stroke-width="1.6"/>')
-    for k, c, w in (("rules", BLUE, 1.6), ("qwen", ACCENT, 2.2)):
-        pts = " ".join(f"{px(i)},{py(v)}" for i, v in enumerate(lead[k]))
-        body.append(f'<polyline points="{pts}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linejoin="round"/>')
     r_end, q_end = lead["rules"][-1], lead["qwen"][-1]
-    body += [
-        text(x1 + 10, py(r_end) + 4, f"Rules +{r_end:,.0f}", 12, BLUE, anchor="start", weight=600),
-        text(x1 + 10, py(q_end) - 10, f"Qwen +{q_end:,.0f}", 12, ACCENT, anchor="start", weight=600),
-        text(x1 + 10, y0 + 5, "bess = 0", 12, INK, anchor="start", weight=600),
-        text(x0, 396, "546 delivery days, 1 MW / 2 MWh battery. Development data.", 11, MUTED, anchor="start"),
-    ]
-    page(
+    body = head("Simple rules earn more, Qwen matches the baseline", "Cumulative EUR above the baseline, 546 days")
+    for v in range(0, 12001, 4000):
+        colour = "line" if v == 0 else "grid"
+        body.append(f'<line x1="{x0}" y1="{py(v)}" x2="{x1}" y2="{py(v)}" stroke="var(--{colour})"/>')
+        body.append(text(x0 - 12, py(v) + 5, f"{v // 1000}K" if v else "0", 14, anchor="end"))
+    # the values are month ends, so point i is the first day of month i + 1
+    for i, name in ((0, "Jan 2025"), (3, "Apr"), (6, "Jul"), (9, "Oct"), (12, "Jan 2026"), (15, "Apr"), (18, "Jul")):
+        body.append(f'<line x1="{px(i)}" y1="{y0}" x2="{px(i)}" y2="{y0 + 6}" stroke="var(--line)"/>')
+        body.append(text(px(i), y0 + 25, name, 14))
+    for k in ("rules", "qwen"):
+        pts = " ".join(f"{px(i)},{py(v)}" for i, v in enumerate(lead[k]))
+        body.append(f'<polygon points="{x0},{y0} {pts} {x1},{y0}" fill="var(--{k})" fill-opacity="0.10"/>')
+        body.append(
+            f'<polyline points="{pts}" fill="none" stroke="var(--{k})" stroke-width="2.5" stroke-linejoin="round" '
+            'stroke-linecap="round"/>'
+        )
+    for k, name, end in (("rules", "Rules", r_end), ("qwen", "Qwen", q_end)):
+        body.append(
+            f'<circle cx="{x1}" cy="{py(end)}" r="6" fill="var(--{k})" stroke="var(--surface)" stroke-width="2"/>'
+        )
+        body.append(
+            text(x1 + 16, py(end) + 5, f'{name} <tspan font-weight="600">+{end:,.0f}</tspan>', 16, "ink", "start")
+        )
+    return page(
         "cumulative",
-        "Cumulative net result against the baseline",
-        f"Over 18 months the rules brain ends {r_end:,.0f} EUR above the bess baseline and the Qwen brain "
+        "Net result against the baseline",
+        f"From January 2025 to June 2026 the rules brain ends {r_end:,.0f} EUR above the baseline and the Qwen brain "
         f"{q_end:,.0f} EUR above it.",
-        960,
-        412,
-        "\n".join(body),
+        416,
+        body,
     )
 
 
-def sealed():
-    groups = [
-        ("Outage notices (40)", [("Rules", 27, 40, BLUE), ("Qwen3.5-4B", 31, 40, ACCENT), ("tev1:4b", 34, 40, SAGE)]),
-        ("Operator form notes (18)", [("Rules", 7, 18, BLUE), ("Qwen3.5-4B", 13, 18, ACCENT)]),
-    ]
-    x0, full = 240, 600
-    body = [text(40, 32, "Correct answers on sealed test sets (%)", 15, anchor="start", weight=600)]
-    y = 64
-    for name, bars in groups:
-        body.append(text(40, y + 12, name, 12, INK, anchor="start", weight=600))
-        y += 24
-        for who, ok, total, c in bars:
-            w = round(full * ok / total, 1)
-            body += [
-                text(x0 - 12, y + 16, who, 12, MUTED, anchor="end"),
-                f'<rect x="{x0}" y="{y}" width="{full}" height="22" fill="rgba(45,49,66,0.05)"/>',
-                f'<rect x="{x0}" y="{y}" width="{w}" height="22" fill="{c}"/>',
-                text(x0 + full + 12, y + 16, f"{100 * ok / total:.0f} %  ({ok}/{total})", 12, INK, MONO, "start"),
-            ]
-            y += 30
-        y += 14
-    page(
-        "sealed",
-        "Reading accuracy on sealed test sets",
-        "Of 40 sealed notices, rules get 27 right, Qwen 31, tev1 34; of 18 form notes, rules get 7 and Qwen 13.",
-        960,
-        y,
-        "\n".join(body),
+def legend(y, names):
+    out, x = [], 24
+    for k, name in names:
+        out += [rect(x, y - 11, 14, 14, k, rx=3), text(x + 22, y + 1, name, 14, "ink", "start")]
+        x += 22 + 7.4 * len(name) + 28
+    return out
+
+
+def split_bar(y, name, parts, x0=208, full=728):
+    """One whole, split into parts with a 2 px gap; the count stands in its part."""
+    total, x = sum(v for _, v in parts), x0
+    out = [text(x0 - 16, y + 19, name, 15, "ink", "end")]
+    for k, v in parts:
+        if v:
+            w = full * v / total
+            out.append(rect(round(x, 1), y, round(w - 2, 1), 28, k, rx=4))
+            out.append(text(round(x + (w - 2) / 2, 1), y + 19, v, 14, "ink" if k == "asked" else "#ffffff", weight=600))
+            x += w
+    return out
+
+
+def limits():
+    body = head("A power limit is easy to handle early and hard to handle late", "288 simulated runs for each row")
+    body += legend(92, (("right", "Approved plan"), ("asked", "Escalated to a person")))
+    body += split_bar(112, "Known before 09:00", (("right", 262), ("asked", 26)))
+    body += split_bar(152, "After the auction", (("right", 22), ("asked", 266)))
+    return page(
+        "limits",
+        "Days with a power limit",
+        "Of 288 runs in which the limit is known before 09:00, 262 end with an approved plan and 26 are escalated. "
+        "Of 288 in which it becomes known after the auction, 22 end with an approved plan and 266 are escalated.",
+        204,
+        body,
     )
+
+
+def reading():
+    body = head(
+        "Qwen reads more messages right than simple rules, but not always safely", "Messages in the first sealed tests"
+    )
+    body += legend(92, (("right", "Right"), ("asked", "Asked a person without need"), ("unsafe", "Unsafe")))
+    y = 130
+    for group, bars in (
+        ("40 outage notices", (("Rules", 27, 13, 0), ("Qwen", 31, 1, 8), ("tev1", 34, 5, 1))),
+        ("18 operator notes", (("Rules", 7, 11, 0), ("Qwen", 13, 5, 0))),
+    ):
+        body.append(text(24, y, group, 15, "ink", "start", 600))
+        for i, (name, right, asked, unsafe) in enumerate(bars):
+            body += split_bar(y + 14 + 38 * i, name, (("right", right), ("asked", asked), ("unsafe", unsafe)), 96, 840)
+        y += 14 + 38 * len(bars) + 26
+    return page(
+        "reading",
+        "Reading messages on sealed test sets",
+        "Of 40 outage notices, rules get 27 right and ask a person about 13; Qwen gets 31 right, asks about 1 and is "
+        "unsafe in 8; tev1 gets 34 right, asks about 5 and is unsafe in 1. Of 18 operator notes, rules get 7 right "
+        "and Qwen 13; the others go to a person.",
+        y - 14,
+        body,
+    )
+
+
+def shoot(chrome, slug, h):
+    for theme, name in (("light", slug), ("dark", f"{slug}-dark")):
+        html = (HERE / f"{slug}.html").read_text().replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">')
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "page.html"
+            src.write_text(html)
+            subprocess.run(
+                [
+                    *(chrome, "--headless", "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=2"),
+                    *(f"--window-size={WIDTH},{h}", "--virtual-time-budget=8000"),
+                    *(f"--screenshot={HERE / name}.png", src.as_uri()),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
 
 
 if __name__ == "__main__":
-    architecture()
-    cumulative()
-    sealed()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--chrome", help="path of a Chrome or chrome-headless-shell for the PNGs")
+    a = ap.parse_args()
+    for slug, h in (architecture(), cumulative(), limits(), reading()):
+        if a.chrome:
+            shoot(a.chrome, slug, h)

@@ -1,0 +1,22 @@
+# Site sheet of phase 3B stage 2 (docs/text_events_experiment.md): every reader, author and annotator gets the same sheet.
+# Identifiers, places and companies are made up.
+version: site_sheet/1
+site: >-
+  Battery BESS-01, rated 1.0 MW / 2.0 MWh, bidding zone DE-LU. Its only grid connection is transformer T2 at substation
+  Altdorf. Nothing else is connected to T2.
+rated_mw: 1.0
+delivery_day: 2026-03-10          # D, a Tuesday; D-1 is Monday 2026-03-09. All times are local (Europe/Berlin).
+elements:                         # limits_site: what an outage or reduction of this element means for BESS-01
+  - {id: BESS, name: "BESS-01, the site's battery (inverters, containers, auxiliaries)", eic: 11W-SYN-BESS01-X, limits_site: "yes"}
+  - {id: T2, name: "transformer T2 (110/20 kV) at substation Altdorf, with its bays and its 20 kV cable to BESS-01", eic: 11W-SYN-ALT-T2-Y, limits_site: "yes"}
+  - {id: SUBSTATION, name: "substation Altdorf as a whole, or its 110 kV busbar", eic: 11W-SYN-ALT-SS-W, limits_site: "yes"}
+  - {id: T1, name: "transformer T1 (110/20 kV) at substation Altdorf, with its 20 kV busbar and feeders 1-9; serves other parties", eic: 11W-SYN-ALT-T1-Z, limits_site: "no"}
+  - {id: LINE_TALHEIM, name: "110 kV line Altdorf - Talheim", eic: 10T-SYN-ALT-TAL, limits_site: only together with LINE_BERGHEIM}
+  - {id: LINE_BERGHEIM, name: "110 kV line Altdorf - Bergheim", eic: 10T-SYN-ALT-BRG, limits_site: only together with LINE_TALHEIM}
+  - {id: BESS2, name: "BESS Altdorf II, another owner's battery project, connected to T1", eic: 11W-SYN-BESS02-V, limits_site: "no"}
+  - {id: SOLAR, name: "Solarpark Altdorf-Sued, connected to T1", eic: 11W-SYN-SPAS-01, limits_site: "no"}
+  - {id: OTHER, name: "any plant, line, station or unit that is not in this list", eic: null, limits_site: "no"}
+notes:
+  - Either 110 kV line alone carries the whole substation. Only an outage of both lines at the same time cuts it off.
+  - For BESS-01 and T2 the field available_mw is the power left for BESS-01. For any other element it is that element's own
+    power and says nothing about BESS-01, except that a substation (or both lines) at 0 MW leaves BESS-01 0 MW.
