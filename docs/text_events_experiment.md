@@ -460,6 +460,9 @@ does not start. What comes next is the owner's decision.
 
 ## Stage 3: clarification (outline)
 
+**Note of 2026-12-24:** not started, because no part of stage 2 passed. It is replaced by a new registration with its own cases and
+gates, [clarification_experiment.md](clarification_experiment.md).
+
 For the parts that pass: Qwen asks one question about the unresolved fact, to one recipient from a fixed registry, gets one
 free-text answer before 08:50 and reads the case again; otherwise the conservative handling applies. Compared with fixed template
 questions, and with the same Qwen reading the answers to those template questions, so that the value of choosing the question is
