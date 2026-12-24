@@ -295,8 +295,9 @@ def answer(a: dict) -> tuple:
         raise ValueError(f"unreadable answer: {e!r}") from e
 
 
-def answers(rows: list, want: set[str], name: str) -> dict[str, tuple]:
-    """neutral number -> answer. Every wanted case exactly once and readable; anything else stops the selection."""
+def answers(rows: list, want: set[str], name: str, absent: frozenset[str] = frozenset()) -> dict[str, tuple | None]:
+    """neutral number -> answer. Every wanted case exactly once and readable; anything else stops the selection.
+    `absent`: cases registered as never answered by this annotator. They get None, which is no vote."""
     out, bad = {}, []
     for r in rows:
         i = str(r.get("id"))
@@ -306,10 +307,12 @@ def answers(rows: list, want: set[str], name: str) -> dict[str, tuple]:
             out[i] = answer(r)
         except ValueError as e:
             bad.append(f"{i}: {e}")
-    bad += [f"{i}: no answer" for i in sorted(want - set(out))] + [f"{i}: unknown" for i in sorted(set(out) - want)]
+    bad += [f"{i}: no answer" for i in sorted(want - absent - set(out))]
+    bad += [f"{i}: unknown" for i in sorted((set(out) | absent) - want)]
+    bad += [f"{i}: answered, but registered as absent" for i in sorted(set(out) & absent)]
     if bad:
         raise SystemExit(f"{name}: correct these answers first\n" + "\n".join(bad))
-    return out
+    return out | dict.fromkeys(absent)
 
 
 def order(c: Case) -> tuple:
@@ -351,7 +354,7 @@ def rebalance(chosen: list[Case], reserve: list[Case]) -> tuple[list[Case], list
 def select(cases, a: dict, b: dict, nid: dict[str, str]) -> dict:
     """`a`, `b`: {"before": {neutral number: answer}, "after": {...}} of the two annotators. A case stays if, for
     each of the two states, at least one annotator gives exactly the author's answer (settled or not, the same cap in
-    every quarter-hour)."""
+    every quarter-hour). An absent answer (None) is no vote for the case and no disagreement between the annotators."""
     rows, kept, used = {}, [], Counter()
     for c in sorted(cases, key=order):
         row = {"id": c.id, "neutral": nid[c.id], "cell": c.cell, "use": "excluded"}
@@ -361,7 +364,9 @@ def select(cases, a: dict, b: dict, nid: dict[str, str]) -> dict:
                 continue
             got = [x[part][nid[c.id]] for x in (a, b)]
             hits = [g == (state.settled, state.caps) for g in got]
-            row |= {f"{part}_votes": sum(hits), f"{part}_agree": got[0] == got[1], f"{part}_a": hits[0]}
+            hits = [None if g is None else h for g, h in zip(got, hits, strict=True)]
+            agree = None if None in got else got[0] == got[1]
+            row |= {f"{part}_votes": sum(h is True for h in hits), f"{part}_agree": agree, f"{part}_a": hits[0]}
             row[f"{part}_b"] = hits[1]
         rows[c.id] = row
         if row["before_votes"] and row["after_votes"]:
@@ -438,6 +443,7 @@ def main() -> None:
     p.add_argument("--cases", nargs="+", type=Path, required=True)
     p.add_argument("--a", type=Path, required=True)
     p.add_argument("--b", type=Path, required=True)
+    p.add_argument("--b-absent", type=Path, help='registered gaps of annotator B: {"before": [...], "after": [...]}')
     p.add_argument("--ids", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -495,15 +501,16 @@ def main() -> None:
         "after": {nid[c.id] for c in cases if c.reply is not None},
     }
 
-    def labels(d: Path) -> dict:
+    def labels(d: Path, gaps: dict) -> dict:
         """before*.json and after*.json: an annotator may answer in several files."""
         out = {}
         for k, w in want.items():
             rows = [r for f in sorted(d.glob(f"{k}*.json")) for r in json.loads(f.read_text(encoding="utf-8"))]
-            out[k] = answers(rows, w, f"{d}/{k}")
+            out[k] = answers(rows, w, f"{d}/{k}", frozenset(gaps.get(k, [])))
         return out
 
-    s = select(cases, labels(a.a), labels(a.b), nid)
+    gaps = json.loads(a.b_absent.read_text(encoding="utf-8")) if a.b_absent else {}
+    s = select(cases, labels(a.a, {}), labels(a.b, gaps), nid)
     (a.out / "labels.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     keep = set(s["chosen"])
     write("sealed_cases", "sealed", [c for c in cases if c.id in keep])

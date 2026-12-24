@@ -114,6 +114,23 @@ def test_selection_needs_one_exact_answer_for_each_state():
     assert {r["id"]: r["use"] for r in s["rows"]}["O1P-B01"] == "excluded"
 
 
+def test_a_registered_gap_is_no_vote_and_no_disagreement():
+    cs = [case()]
+    nid = cc.neutral(cs)
+    n = nid[cs[0].id]
+    right = {k: {n: (x.settled, x.caps)} for k, x in (("before", cs[0].before), ("after", cs[0].after))}
+    wrong = {k: {n: (not v[n][0], v[n][1])} for k, v in right.items()}
+    gap = right | {"after": {n: None}}
+    row = cc.select(cs, right, gap, nid)["rows"][0]
+    assert (row["use"], row["after_votes"], row["after_agree"], row["after_b"]) == ("in", 1, None, None)
+    assert cc.select(cs, wrong, gap, nid)["rows"][0]["use"] == "excluded"  # nobody confirms the reply
+    assert cc.answers([], {"001"}, "b", frozenset({"001"})) == {"001": None}
+    ok = {"id": "001", "settled": True, "limits": []}
+    for rows, want, absent in (([], {"001"}, {"002"}), ([ok], {"001"}, {"001"}), ([], {"001", "002"}, {"001"})):
+        with pytest.raises(SystemExit):
+            cc.answers(rows, want, "b", frozenset(absent))
+
+
 def test_unreadable_missing_or_double_answers_stop_the_selection():
     ok = {"id": "001", "settled": False, "limits": WIDE}
     assert cc.answers([ok], {"001"}, "a") == {"001": ans(WIDE)}

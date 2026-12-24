@@ -312,3 +312,18 @@ a563023dd2dc0852724974197d15d3c1eab9671b1722c84dd9d09242bc706237  docs/clarifica
 a48249c44c51af9f659d1b0e6285f343663ab41471e074f4e36237046ad3f846  evals/clarify/GUIDE.md
 5356dd27b475573510f6c944a00d443c8df1ba453b1769a96e5b750d0450024d  evals/clarify/site_sheet.yaml
 ```
+
+## Note of 2026-12-24, about 13:55: the phase goes on without Codex
+
+Written after Part B and before any answer of the annotators has been compared with an author's label, with each other or with a reader. The owner decided not to wait for the
+usage limit of Codex to be reset. This replaces the plan in "The labels" above that a new Codex session answers the last 38 cases.
+
+- The 544 answers that Codex had written before the limit are used as registered.
+- The 38 cases without an answer of Codex about the state after the reply are listed by neutral number in `evals/clarify/absent_b.json`. **Nobody answers in its place.** A missing answer
+  is no vote for the case, so such a case stays only if annotator A gives exactly the author's answer. This can only exclude more cases than the registered rule, never keep one
+  that the registered rule would exclude. It is not counted as a disagreement either.
+- What it costs: the kept ones among these 38 are confirmed by the author's own model family only. They are not among "the cases on which all three agree", for
+  which every result is reported separately.
+- If a cell cannot be filled, new blind cases have annotator A only and follow the same rule; the number is reported.
+- Only the selection in `src/copilot/agent/clarify_cases.py` changed for this (an answer registered as absent is accepted and gives no vote); caps, volumes, scoring, readers and gates did not. The file's new
+  hash is `0e1c5631c27d0f34e957a8eda752a25ae7345528bedf4f6deca462a23db192b6`.
