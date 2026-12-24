@@ -100,6 +100,10 @@ and with the development cases are looked for before sealing. Exclusions and dis
 which all three agree. Then the set is sealed in `evals/clarify/SEALED.sha256`.
 Annotators' folders hold only what they may see; their commands and opened paths are checked afterwards.
 
+**Note of 2026-12-24, after the authors wrote and before anybody labelled:** four of the five authors reported that the guide did not say plainly
+whether a change that stands only in the text, with all fields blank, is settled. All four had read it as not settled, as the brief and rule 2.3 mean it.
+Section 1, point 3 of the guide now says so. No case was changed for it, and Claude has not seen the cases.
+
 ## Arms
 
 All arms share the question, the restrictive reading, the field checks and the arithmetic. Only the reader differs.
@@ -119,6 +123,15 @@ All arms share the question, the restrictive reading, the field checks and the a
   the seconds that a reader needs are reported, not simulated.
 - "Asks about every notice" shows whether the first decision (is this settled?) is worth anything. In reality it would mean a question to every
   publisher about every notice, most of which do not concern the site; the number of questions is reported for every arm.
+
+**Note of 2026-12-24, during the tuning on `dev_a`, before any case of authors A to D was opened: a change of the tested system, not of the gates.** Above, the first
+decision (settled or not) is exactly that of the frozen stage 2 readers. With that, G1 would mostly repeat an old result: in stage 2 the frozen readers committed
+wrongly on 11 (`regex`) and 3 (`qwen`) of 80 notices, and in `dev_a` their first decision alone already allows too much in 2 and 1 of 48 cases, which no reading of
+replies can repair because no question is sent. Claude and Codex overlooked this when Part A was written. Therefore both readers get a **second look** at a notice that
+`map/1` calls settled (`first_check/1`, described in Part B). It asks the same text again in another way: are the times and the power of the text those of the fields; does a
+sentence say that the site is hit although the first reading says no; does the text really end the earlier message. If the two looks disagree, the notice counts as not
+settled and the question goes out. The second look can only turn "settled" into "open". The arms "asks when not settled" and "asks about every notice" use it; the arm "never
+asks" stays the frozen decision, so that the report shows what the second look changes. Codex has not seen this change.
 
 ## Measures and gates
 

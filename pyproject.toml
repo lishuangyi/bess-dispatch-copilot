@@ -60,6 +60,8 @@ select = ["E", "F", "W", "I", "B", "UP", "DTZ"]
 "src/copilot/agent/text_rules.py" = ["E501"]   # word lists in regular expressions
 "src/copilot/agent/text_models.py" = ["E501"]   # prompt text
 "src/copilot/agent/text_eval.py" = ["E501"]
+"src/copilot/agent/clarify_rules.py" = ["E501"]   # word lists in regular expressions
+"src/copilot/agent/clarify_models.py" = ["E501"]   # prompt text
 "scripts/research/**" = ["E501"]   # frozen, registered experiment code: never reformatted
 
 [tool.ruff.format]

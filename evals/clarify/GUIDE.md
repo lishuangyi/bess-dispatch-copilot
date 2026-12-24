@@ -19,7 +19,9 @@ For each case you give two answers: `settled` and `limits`.
 1. it is not said which element is affected, or an element that would limit the site is only *possibly* affected;
 2. the site is affected and the text gives a different period or a different power than the fields;
 3. the site is affected and the power, the start or the end is missing in the fields. A value that stands only in the text of a message does not
-   fill a blank field; a value in a **reply** does;
+   fill a blank field; a value in a **reply** does. The same holds for a message that changes an
+   earlier limit while all its fields are blank: the new value counts only when a reply gives or confirms it, and a reply that only says which message
+   is meant does not confirm it. (A pure cancellation of a clearly named message of the same publisher needs no value and is settled);
 4. the EIC names one element and the text another, and the two mean different things for the site;
 5. the message wants to cancel, correct or replace an earlier message, but that message is not in the thread, or it is not clear which one is
    meant, or its publisher is not the publisher of the earlier message;
