@@ -220,8 +220,16 @@ departed from (no card can be compared), and the ladder decides as for the rules
 | V3 unit tests | recommendation and cards reach the texts; departure without a card is refused; repair, error and timeout end in the rule's choice; a start in mid-month is refused |
 | V4 live | Two days with the real model run from 08:30 to the freeze and replay identically. Technical check only: the answers are not judged, and no wording changes because of them |
 
+**Result of the checks (2026-12-24, code of `9b95f93`): all pass.**
+
+- V1: 72 of 72 states equal to P2 in every request, answer, rejection, card and final decision, among them 50 repairs (`scripts/agent/rules_qwen_same.py`). Compared with P1 instead, the
+  same script reports a difference on the first state.
+- V2: `qwen` replays with 3,527 equal decisions, equal books and equal net on 546 days; the books of `rules` and `bess` are equal in every row.
+- V3: 19 tests in `tests/test_advised.py`.
+- V4: 2026-04-01 and 2026-04-02 with the real model: 9 calls of 44 to 47 s, one repair, both days frozen, replay identical.
+
 **The continuous run, if the owner starts it** (17 to 22 GPU hours by the old estimate): as phase 2, 2025-01-01 to 2026-06-30, information time 08:30, fill 0, the same 18 timeouts and 18
-derates, `scripts/agent/phase2.sh`. Reported: net EUR against `bess`, `rules` and `qwen` with the paired 7-day block bootstrap; how often Qwen departs from the
+derates, `scripts/agent/rules_qwen.sh`. Reported: net EUR against `bess`, `rules` and `qwen` with the paired 7-day block bootstrap; how often Qwen departs from the
 recommendation, and what these days earned against the rule; decisions by Qwen, repairs and fallbacks; checks 4, 6 and 7. **No gate, and no conclusion about judgement:**
 these are the days on which the protocol was designed, and step 1 has shown that Qwen partly follows the label.
 
