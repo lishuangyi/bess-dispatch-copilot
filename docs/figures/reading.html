@@ -6,9 +6,9 @@
 <title>Reading messages on sealed test sets</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root { --surface:#ffffff;--panel:#f6f8fa;--node:#ffffff;--border:#d1d9e0;--ink:#1f2328;--muted:#59636e;--line:#818b98;--grid:#e7ebef;--brain:#2370cd;--qwen:#257de0;--rules:#f47230;--right:#00856b;--asked:#d1d9e0;--unsafe:#dc3c3d; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --surface:#0d1117;--panel:#151b23;--node:#212830;--border:#3d444d;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; } }
-:root[data-theme="dark"] { --surface:#0d1117;--panel:#151b23;--node:#212830;--border:#3d444d;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; }
+:root { --surface:#ffffff;--ink:#1f2328;--muted:#59636e;--line:#818b98;--grid:#e7ebef;--brain:#2370cd;--qwen:#257de0;--rules:#f47230;--right:#00856b;--asked:#d1d9e0;--unsafe:#dc3c3d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --surface:#0d1117;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; } }
+:root[data-theme="dark"] { --surface:#0d1117;--ink:#f0f6fc;--muted:#9198a1;--line:#7d8590;--grid:#262c36;--brain:#2370cd;--qwen:#338ced;--rules:#e76624;--right:#00876c;--asked:#484f58;--unsafe:#dc3c3d; }
 body { margin: 0; background: var(--surface); }
 .diagram-container { width: 100%; overflow-x: auto; }
 svg { width: 100%; min-width: 960px; display: block; font-family: Inter, system-ui, sans-serif; }
@@ -19,7 +19,7 @@ svg { width: 100%; min-width: 960px; display: block; font-family: Inter, system-
 <svg viewBox="0 0 960 386" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="reading-title reading-desc">
 <title id="reading-title">Reading messages on sealed test sets</title>
 <desc id="reading-desc">Of 40 outage notices, rules get 27 right and ask a person about 13; Qwen gets 31 right, asks about 1 and is unsafe in 8; tev1 gets 34 right, asks about 5 and is unsafe in 1. Of 18 operator notes, rules get 7 right and Qwen 13; the others go to a person.</desc>
-<defs><marker id="reading-line" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--line)"/></marker><marker id="reading-qwen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M 0,0.5 L 9,5 L 0,9.5 z" fill="var(--qwen)"/></marker></defs>
+<defs></defs>
 <rect width="100%" height="100%" fill="var(--surface)"/>
 <text x="24" y="36" font-size="19" fill="var(--ink)" text-anchor="start" font-weight="600">Qwen reads more messages right than simple rules, but not always safely</text>
 <text x="24" y="60" font-size="14" fill="var(--muted)" text-anchor="start" font-weight="400">Messages in the first sealed tests</text>
