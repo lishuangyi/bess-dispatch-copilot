@@ -195,3 +195,120 @@ without a usable reply counts as "nothing settled". Every 8th case is asked twic
 - One site, one day, one kind of limit (available power).
 
 The reserved trading window stays closed; this phase needs no market data.
+
+---
+
+# Part B: the frozen readers
+
+Added 2026-12-24, before Claude has opened a case of authors A to D and before any reader has seen one. Files and hashes are at the end of this part.
+
+## Facts that a reader reports about a reply
+
+One schema for both readers (`ReplyFacts` in `clarify_loop.py`):
+
+| Fact | Values |
+| :--- | :--- |
+| about | this notice, something else |
+| site | affected, spared, "the text names the right equipment", "the code does", open (unknown or contradictory), silent |
+| power, start, end | a value, a shift against the announced time, a duration (end only), "as in the form", "as in the text", open, silent |
+| earlier message | ends, changes, stays, open, silent, and which one |
+| evidence | the copied words for each of them |
+
+A fact whose copied words are not in the reply does not count.
+
+## How code merges the reply with the first reading (`settle/1`)
+
+1. The first reading decides through `map/1` whether the notice is settled. If not, code lists the open points and the versions (form, text).
+2. A reply decides an open point or fills a missing one. **It cannot relax what the message has settled:** there it may confirm, tighten, or choose the value that
+   stands in the message's own text. This is section 1 of the guide ("stays as it is") and also stops a misread "back at 12" from becoming a later start.
+3. If code and words of the message agree on BESS-01 or T2, "you are not affected" does not release anything.
+4. Two different answers to one point leave it open; if form and text differ there, both versions hold.
+5. If the message only cancels or changes an earlier one, the message says which of the two it wants and the reply for which message. Only messages of the same publisher can end.
+6. Everything that stays open is read restrictively (guide, section 2). Earlier limits end only when everything is settled.
+
+## The second look at a settled notice (`first_check/1`)
+
+Only for notices that `map/1` calls settled; it can only turn "settled" into "open".
+
+| What the first reading says | `qwen` asks again | `regex` |
+| :--- | :--- | :--- |
+| the site is hit, form complete | list every clock time of the text and the power; code compares with the form. A time outside the period of the form counts whatever the model calls it | `regex_text/1` against the form |
+| the site is not hit | sentence by sentence: does it say that BESS-01 is or may be hit? | the word lists for replies on the text |
+| an earlier message ends | per earlier message: does the text end it, does the text keep it? | the word lists for replies on the text |
+
+Regression on the 110 opened notices of stage 2 (not a new result): of the frozen settled decisions, the second look asks about 4 of 11 wrong and 6 of 68 right ones with
+`regex`, and about 0 of 2 wrong and 4 of 68 right ones with `qwen`. All wrong ones that stay settled (7 and 2) keep a limit that is not needed; none releases power. (The third
+wrong commitment of `qwen` in stage 2 was a wrong element with the right limit.)
+
+## The two readers
+
+- `regex_reply/1` (`clarify_rules.py`): word lists and patterns on parts of sentences, German and English. `regex_text/1` reads clock times, weekday and power from the
+  remarks as values, because `regex/2` only says whether they differ; it does not change whether a notice is settled.
+- `reply/3` (`clarify_models.py`, prompts in [clarification_prompts.md](clarification_prompts.md)): seven to nine small questions to Qwen, thinking off, one slot, fixed seed:
+  sentences for automated readers (taken out by code); is it the same job; is BESS-01 affected; start and end; power; form or text; which earlier message. **What could release
+  power is asked twice in different words:** for every single sentence, does BESS-01 lose power; for every earlier message, is it cancelled, does it go ahead. If the two answers
+  do not fit together, nothing is released. Code converts kW, checks that the hour of a clock time stands in the reply, that a choice between two earlier messages rests on something
+  that fits only one of them, and that equipment of the site sheet is never "another job". The first reading is `reader/1`, unchanged.
+
+## Development log
+
+`dev_a` (48 cases) and `dev_b` (24) come from a fifth Sonnet agent. The annotator agreed with the author on all 72, so none was left out. Author and annotator are the same
+model, so this agreement is weak evidence that the labels are right.
+
+| Round | `regex`: cases with the right caps, unsafe, recovered (`regex/always`) | `qwen`: the same (`qwen/open`) | What changed before it |
+| :--- | :--- | :--- | :--- |
+| 1 | 27, 6, -15 % | 32, 7, 32 % | first versions, written blind |
+| 2 | 41, 3, 81 % | 39, 7, 101 % | `regex`: comma parts, values without preposition, who is meant. `qwen`: one question split into five |
+| 3 | 48, 0, 100 % | 45, 1, 97 % | `regex`: doubt in a neighbouring part, order of messages. `qwen`: what could release power is asked twice; the second look |
+| 4 | 48, 0, 100 % | 46, 0, 90 % | `regex`: wider word lists. `qwen`: "opened" and "isolated" mean switched off; a check without an answer is no contradiction |
+| 5 | 48, 0, 100 % | not used | code: a reply cannot relax what the message has settled |
+| 6 | 48, 0, 100 % | not used | the second look (`regex/open`: 48, 0, 90 %) |
+
+More than 100 % means that power was released that nobody had supported (unsafe cases). `regex/open` had 2 unsafe cases in rounds 3 to 5 from the frozen first decision; the second look
+removed them. The reports of `qwen` rounds also print the `regex` arms.
+
+Round 3 of `qwen` was started twice. The first scoring broke off because the recording did not yet ask the questions of the second look, but the error listing had already shown one
+wrong case (O1R-E01). Claude then changed one sentence and added one example in the question "is it the same job" before the scoring that the table shows. Counted strictly, `qwen` has used
+5 of its 6 rounds, not 4.
+
+Between the rounds Claude wrote about 145 short replies and notices of its own and used them without a limit, most of them for `qwen`; they are not development cases and have no score here. A variant of
+Qwen with one combined question and with a thinking phase of 400 tokens was tried on 25 of them only and dropped (11 wrong, three times the time).
+
+**These scores are not an estimate of anything.** Claude read every `dev_a` case and corrected both readers on it. `dev_b` is the first look at unseen texts:
+
+| Arm, 24 cases (W0 110.0, W1 34.0, D 76.0 MWh) | Caps right | Unsafe | W, MWh | Recovered | Asked |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `regex/never` | 23 | 1 | 110.0 | 0.0% | 0 |
+| `regex/open` | 19 | 1 | 64.4 | 60.0% | 17 |
+| `regex/always` | 17 | 2 | 56.4 | 70.5% | 24 |
+| `qwen/never` | 23 | 0 | 118.0 | -10.5% | 0 |
+| `qwen/open` | 19 | 0 | 64.4 | 60.0% | 19 |
+| `qwen/always` | 17 | 0 | 72.4 | 49.5% | 24 |
+
+The commit with both frozen readers (`f7b9f88`) is older than this look, and nothing was changed after it. The drop from `dev_a` is large for both: 90 % to 60 % recovered for
+`qwen/open`, below the 70 % of G1, and `regex` has unsafe cases again. If the sealed set behaves like `dev_b`, no arm passes G1. 24 cases are few, and this is no reason
+to change a gate or a reader.
+
+## The labels: Codex stopped by its usage limit
+
+The four Codex sessions of the second annotator ended on 2026-12-24 at about 12:30 with "You've hit your usage limit". Three had written all their answers (152, 152 and 139), but
+may not have read through them a last time. The fourth had written 101 of 139. The other 38 cases go to a new Codex session with the same guide, the same task and the
+same neutral numbers when the limit is reset; nobody else answers in its place. No answer has been compared or scored before that. The commands of all sessions stayed
+in their folders.
+
+## Hashes of the frozen files (SHA-256)
+
+```text
+d371daf63b9ae0a023e38774652a1a5a591f575762ea04bae65e1f463045970c  src/copilot/agent/clarify_cases.py
+11a8d4f0f2d8cbb512e63f73297ccb6ccaff7dde975a99d73d92e5376054bf97  src/copilot/agent/clarify_loop.py
+06a31fca96c71c0b041de2e70849c12881008637ceded655b7bc60c6fe8397f9  src/copilot/agent/clarify_rules.py
+12d46cbd0467e36be0fa3901264c4c98d8c5c84b639d2ee7d50d1ec447fd6b1d  src/copilot/agent/clarify_models.py
+c378b3df294b5198a6bcc18f9fcbbc34ceedb6992ec50617b787085348d37c25  src/copilot/agent/clarify_eval.py
+927376e9d4ebc4f50af80a0456173e14a25364b3b1415267ca551896a7dbf1e3  src/copilot/agent/text_facts.py
+2ff0299a5fd90ee9b056ceb1b41ad8173a7f09dfddc14f0cbe060326b69f6f9d  src/copilot/agent/text_models.py
+bd56b0eac70fac8c32b3c32c24a05b3453c44bf16a0ab6c112df0ac2f67fb942  src/copilot/agent/text_rules.py
+549cacb85720d1623d72a552670c56b19cfc0851c2e15fe1013856bb37290ee7  scripts/agent/phase3c.sh
+a563023dd2dc0852724974197d15d3c1eab9671b1722c84dd9d09242bc706237  docs/clarification_prompts.md
+a48249c44c51af9f659d1b0e6285f343663ab41471e074f4e36237046ad3f846  evals/clarify/GUIDE.md
+5356dd27b475573510f6c944a00d443c8df1ba453b1769a96e5b750d0450024d  evals/clarify/site_sheet.yaml
+```
