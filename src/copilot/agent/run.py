@@ -3,8 +3,9 @@
     .venv/bin/python -m copilot.agent.run --start 2025-01-01 --end 2025-01-31 --brain rules --out results/agent/x
 
 Per delivery day D (times are D-1, Europe/Berlin, simulated):
+  08:00  the FCR offer: bess's stage 1, cut if a limit known by then leaves it no schedule (M9 of phase 3D)
   08:30  observe (situation, capacity state) -> brain: investigate -> tools -> decide  (capacity point)
-  09:00  submit the chosen aFRR offers                (FCR share: bess's stage 1, unchanged until phase 3)
+  09:00  submit the chosen aFRR offers                (the FCR share is fixed since 08:00)
   10:00  the exchange returns the award
   10:02  brain: investigate -> tools -> decide         (day-end point: posture of the DA plan)
   10:05  DA draft -> independent validator -> simulated approval
@@ -42,7 +43,7 @@ from copilot.agent.limit_events import NO_LIMITS, ZONE, LimitFeed, load_events, 
 from copilot.agent.plant import BESS_PYTHON, REPO, PlantClient, PlantError, PlantInfeasible
 from copilot.hashing import sha256_obj
 
-VERSION = "orchestrator/2"
+VERSION = "orchestrator/3"
 BESS_OFFER = Candidate(strategy="S1", constraint="normal")
 NO_AFRR = {"strategy": "S0", "constraint": "normal", "posture": None}  # the ladder's last rung, not a brain's choice
 TICK = dt.timedelta(microseconds=1)  # an event exactly at a gate is late for it
@@ -358,7 +359,25 @@ class Orchestrator:
         self.snap, self.dt_h = snap, out["dt_h"]
         facts = [{"event_id": e.event_id, "available_at": e.available_at.isoformat()} for e in snap.facts]
         self.trace(d, clock, "limits", snapshot_id=snap.id, facts=facts, limited_slots=out["limited_slots"])
+        self._holds(d, clock, t or local(day, clock, -1))
         return True
+
+    def _holds(self, d: str, clock: str, t: dt.datetime) -> None:
+        """The ledger of phase 3D, if the feed has one: what holds, what is unread, what was refused."""
+        got = self.feed.report(dt.date.fromisoformat(d), t) if hasattr(self.feed, "report") else None
+        if got:
+            self.trace(d, clock, "holds", **got)
+
+    def _fcr_offer(self, d: str) -> None:
+        """08:00: a limit known before the FCR gate caps the FCR share. Later limits come too late for it."""
+        self._look(d, "08:00", local(dt.date.fromisoformat(d), "08:00", -1) - TICK)
+        if not self.snap.facts:
+            return
+        try:
+            got = self._tool(d, "08:00", "cap_fcr")
+        except PlantError as e:  # an FCR share of zero always has a schedule, so this is never an escalation
+            raise self._fault(d, "08:00", e) from e
+        self.trace(d, "08:00", "fcr_offer", snapshot_id=self.snap.id, **got)
 
     def _checked_offer(self, d: str, clock: str, choice: Candidate) -> Offer:
         """The offer ladder: the chosen option, S1:normal, no aFRR. The first rung with a schedule that passes the offer
@@ -486,8 +505,10 @@ class Orchestrator:
 
     def _finish_under_limits(self, d: str, posture: str, com: dict, offer: Offer, how: str, book: bool) -> bool:
         plan, why = self._draft_under_limits(d, posture, com)
-        if plan is None and offer.fcr_conflict:
-            why = "fcr_conflict"
+        if offer.fcr_conflict:
+            self.trace(d, "12:00", "fcr_conflict", resolved=plan is not None)
+            why = None if plan else "fcr_conflict"
+        self._holds(d, "12:00", local(dt.date.fromisoformat(d), "12:00", -1) - TICK)
         booked = None
         if book:
             # an unresolved commitment has no defined physical or financial outcome, so the chain cannot go on
@@ -567,6 +588,8 @@ class Orchestrator:
             raise ValueError(f"{d}: an injected derate and limit events on one day")
         self.snap = NO_LIMITS  # opening the day clears the plant's limits
         sit = self._tool(d, "08:30", "open_day", day=d)
+        if limited:
+            self._fcr_offer(d)
         cap = self._tool(d, "08:30", "capacity_state")
         packet = {
             "point": "capacity",

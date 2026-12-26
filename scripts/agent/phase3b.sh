@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${BESS_ARTIFACT_ROOT:?set it to the bess-da-arbitrage checkout}"
-OUT=results/agent/phase3b
+OUT=${PARITY_OUT:-results/agent/phase3b} # phase 3D repeats the parity check into its own folder
 P2=results/agent/phase2
 PY=.venv/bin/python
 
