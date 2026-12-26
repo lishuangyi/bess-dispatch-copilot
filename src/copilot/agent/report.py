@@ -2,6 +2,8 @@
 
 .venv/bin/python -m copilot.agent.report verify DIR NAME [--replay-of DIR2]
 .venv/bin/python -m copilot.agent.report log DIR NAME          # -> DIR/NAME_decisions.md
+.venv/bin/python -m copilot.agent.report table OUT NAME=DIR ...  # -> OUT/capability.json
+.venv/bin/python -m copilot.agent.report reach DIR RULES_DIR   # does rules+qwen reach the rules? -> DIR/reach.json
 """
 
 from __future__ import annotations
@@ -202,6 +204,7 @@ def write_log(out: Path, name: str) -> Path:
             lines.append(
                 f"- {r['clock']} {p['point']} {k}: **{ch}**; risk {a['risk']}, mitigation "
                 f"{a['mitigation']}; evidence {', '.join(a['evidence']) or 'none'}"
+                + (f"; the rule recommends {p['recommendation']}" if p.get("recommendation") else "")
                 + (f"; REJECTED {p['rejected']}" if p["rejected"] else "")
             )
             if a.get("reason"):
@@ -346,7 +349,7 @@ def table(arms: list[tuple[str, Path]], out: Path) -> None:
     for r in rows:
         x = net[r["arm"]]["net"].to_numpy()
         r["net"] = float(x.mean())
-        for ref in ("bess", "rules"):
+        for ref in ("bess", "rules", "qwen"):
             if ref in net and ref != r["arm"]:
                 y = net[ref]["net"].to_numpy()
                 assert np.array_equal(net[ref]["day"].to_numpy(), net[r["arm"]]["day"].to_numpy())
@@ -355,11 +358,71 @@ def table(arms: list[tuple[str, Path]], out: Path) -> None:
     print(json.dumps(rows, indent=1))
 
 
+def verdict(lower: float, upper: float, margin: float = 5.0) -> str:
+    """Fixed before the run (docs/rules_qwen_experiment.md, addendum); EUR/day, 95 % interval of the difference."""
+    if lower > 0:
+        return "earns more than the rules"
+    if lower > -margin:
+        return "reaches the rules"
+    return "falls short of the rules" if upper < 0 else "not decided by these data"
+
+
+def by_choice(tr: list[dict], start: str) -> dict[str, str]:
+    """day -> followed | departed | fallback, at the 08:30 point of rules+qwen."""
+    out = {}
+    for r in tr:
+        p = r["payload"]
+        if r["day"] == "-" or r["day"] < start or p.get("point") != "capacity":
+            continue
+        if r["kind"] == "fallback":
+            out[r["day"]] = "fallback"
+        elif r["kind"] in ("decide", "repair") and p["rejected"] is None:
+            c = p["answer"]["choice"]
+            same = f"{c['strategy']}:{c['constraint']}" == p["recommendation"]
+            out[r["day"]] = "followed" if same else "departed"
+    return out
+
+
+def reach(out: Path, rules: Path, name: str = "rules_qwen") -> dict:
+    """The registered comparison of rules+qwen with the rules arm, and what the days of a departure earned."""
+    import polars as pl
+
+    def net(d: Path, n: str):
+        x = pl.read_parquet(d / "net.parquet").filter(pl.col("policy") == n).sort("day")
+        return dict(zip(map(str, x["day"]), x["net"], strict=True))
+
+    a, b = net(out, name), net(rules, "rules")
+    days = sorted(a)
+    if missing := [d for d in days if d not in b]:
+        raise SystemExit(f"the rules arm has no net for {missing[:3]}")
+    diff = {d: a[d] - b[d] for d in days}
+    tr = load(out, name)
+    how = by_choice(tr, tr[0]["payload"]["start"])
+    groups: dict[str, list[float]] = {}
+    for d in days:
+        groups.setdefault(how[d], []).append(diff[d])
+    import numpy as np
+
+    mean, lo, hi = boot(np.array([diff[d] for d in days]))
+    res = {
+        "days": len(days),
+        "net": sum(a.values()) / len(days),
+        "net_rules": sum(b[d] for d in days) / len(days),
+        "difference": [mean, lo, hi],
+        "answer": verdict(lo, hi),
+        # the battery's state differs after a departure, so a later day can differ although Qwen followed the rule
+        "by_choice": {k: {"days": len(v), "sum_eur": sum(v), "mean_eur": sum(v) / len(v)} for k, v in groups.items()},
+    }
+    (out / "reach.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+    return res
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["verify", "log", "table"])
+    ap.add_argument("cmd", choices=["verify", "log", "table", "reach"])
     ap.add_argument("dir")
-    ap.add_argument("name", nargs="+", help="verify/log: the run name; table: name=dir ...")
+    ap.add_argument("name", nargs="+", help="verify/log: the run name; table: name=dir ...; reach: rules dir")
     ap.add_argument("--replay-of", default=None, help="the recorded run this run replays (check 7)")
     a = ap.parse_args()
     out = Path(a.dir)
@@ -367,6 +430,9 @@ def main() -> None:
         table([(x.split("=")[0], Path(x.split("=")[1])) for x in a.name], out)
         return
     a.name = a.name[0]
+    if a.cmd == "reach":
+        reach(out, Path(a.name))
+        return
     if a.cmd == "log":
         print(write_log(out, a.name))
         return
