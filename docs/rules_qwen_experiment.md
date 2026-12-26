@@ -249,6 +249,21 @@ The time estimate was wrong: it left out the two day-end calls. At 47 s per call
 interim figures may be shown and decide nothing.
 Expectation, written down now: close to `rules`, because 65 of the 72 decisions were the rule's; a departure from the rule has cost money in the post-hoc analysis above.
 
+**Result of the continuous run (2026-12-26): `rules+qwen` reaches the rules.** 546 of 546 days in one attempt, 34 hours. Checks 4, 6 and 7 pass, no unsafe action.
+
+| Arm | EUR/day | Difference to the rules, 95 % interval |
+| :--- | ---: | :--- |
+| `bess` | 493.46 | -22.32 [-29.36, -15.28] |
+| `qwen` | 494.21 | -21.56 [-29.40, -14.05] |
+| `rules` | 515.78 | |
+| `rules+qwen` | 517.70 | +1.93 [-0.59, +4.78] |
+
+- The lower end lies between -5 and 0: it reaches the rules and is not shown to earn more. It stays an option.
+- At 08:30 Qwen followed the recommendation on 398 days and departed on 61; the rule's choice was the fallback on 87 (69 inconsistent, 18 injected timeouts). Net against the rule
+  on these days: followed +559 EUR, departed +22, fallback +472. This split misleads, because `S2` holds energy over midnight: its cost falls on the day itself and its income on the next.
+- Exploratory: +1,247 EUR of the lead fall on January to March 2025, -194 EUR on the 15 months after. A rule with one extra line for the time without a review figure (no model, written after
+  seeing January and February 2025) earns 518.90 EUR/day on its own battery chain. Nothing here shows that Qwen adds earnings.
+
 ## Appendix: exact texts of `brain/2`
 
 `BASE` is the constant of `brain/1`, unchanged. `situation_text` is reused without the line about the previous day's option.
