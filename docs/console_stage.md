@@ -1,6 +1,6 @@
 # The next stage: an operating console, first only "what if"
 
-Written 2026-12-26. This text defines the stage; it is not a registration. No code, prompt or test of it exists. The experiment in step 3 gets its own registration before its code.
+Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra, xhigh). This text defines the stage; it is not a registration. No code, prompt or test of it exists. The experiment in step 3 gets its own registration before its code.
 
 ## Owner decision
 
@@ -12,7 +12,7 @@ Written 2026-12-26. This text defines the stage; it is not a registration. No co
 The person who runs the battery says in plain words what they need. The agent works out which calculations answer it, has code run them, compares the results and asks back if something is unclear.
 
 > **Person:** We need two hours without power tomorrow for maintenance. When is it cheapest, after 10:00?
-> **Agent:** *(reads back: 0 MW, 2 hours in one piece, start 10:00 or later, end by 24:00; then the best windows and what each costs)*
+> **Agent:** *(reads back: 0 MW, 2 hours in one piece, start 10:00 or later, end by 24:00; then the best windows, and what changes in payment, trading and stored energy)*
 > **Person:** And three hours? Not over lunch.
 > **Agent:** *(keeps 0 MW and "after 10:00", changes the length, asks what "lunch" means or shows the hours it assumes)*
 
@@ -32,18 +32,17 @@ operated, with rules and solver as its tools. Both are reasons to try, not resul
 
 | Fact | Source |
 | :--- | :--- |
-| **After the award there is mostly nothing left to move.** On 464 of 546 days no 4-hour block is free of reserve after 10:00, so two hours at 0 MW would break a commitment | trace of the `rules+qwen` run, counted for this text |
+| **After the award there is mostly nothing left to move.** On 464 to 470 of 546 days (tolerance 0.001 or 0.000001 MW) no 4-hour block is free of reserve, so two hours at 0 MW would break a commitment | trace of the `rules+qwen` run |
 | Before the 09:00 gate most of the day is open: 468 of 546 days have no FCR share, and aFRR is not yet offered | the same |
-| One trial calculation takes about 0.1 s; all 23 two-hour windows of a day 1.6 to 3.5 s. Starting the planner takes about 27 s | a throwaway probe on four days (2026-03-09 to 03-12), strategy S1, CPU only |
-| The window matters: on these days two hours at 0 MW cost from about 1 to about 135 EUR of forecast value, depending on the start | the same probe; four days, not an estimate for the year |
-| Taking the limit off again gives exactly the first result | the same probe |
-| The daily planner knows power limits per time window, SoC 10-90 %, and at most one cycle. **It has no "keep x MWh until y o'clock"**; the older duty solver has | `scripts/agent/plant.py`, `src/copilot/solver.py` |
+| One trial calculation takes about 0.1 s, all 23 two-hour windows of a day 1.6 to 3.5 s; two separate one-hour parts are 253 pairs, so about 20 s. Starting the planner takes about 27 s | throwaway probe, 4 days, CPU only |
+| **Adding up the forecast values does not work as a cost.** Done that way, two hours at 0 MW on these four days (S2) "cost" between -37 and +139 EUR, depending on the start: some restrictions would seem to earn money | the same probe; see "What a value is". No estimate for the year |
+| The daily planner handles limits per slot, overlapping ones too, and at most one cycle. It has no "keep x MWh until y o'clock"; the older duty solver has | `scripts/agent/plant.py`, `src/copilot/solver.py` |
 | Reading a person's note on a form, Qwen was right in 13 of 18 sealed cases, the rules in 7; no unsafe proposal | [sealed results](sealed_results.md). Small, and a different task |
-| One decision of the brain takes one to two and a half minutes on this GPU, so an answer of the console may take as long | [README](../README.md) |
+| The model calls of the morning decision take a median of about two and a half minutes on this GPU | the trace. How long an answer of the console takes is not known |
 | Whether Qwen can carry several conditions through a conversation | **not tested** |
 | Whether the owner has such requests often enough | **not known**; step 1 asks |
 
-The first two rows fix the moment: **the console of this stage answers at 08:30 on the day before delivery,** before the aFRR offers go out. The FCR gate (08:00) has passed by then, so an FCR share is a fixed commitment.
+The first two rows call for a moment before the aFRR gate. The design choice is **08:30 on the day before delivery**, when the brain decides as well. The FCR gate (08:00) has passed by then, so an FCR share is a fixed commitment.
 
 ## Scope of the first version
 
@@ -59,38 +58,54 @@ The first two rows fix the moment: **the console of this stage answers at 08:30 
 
 **Cannot be asked yet; the console has to say so instead of answering something similar:** another day than tomorrow (there is a forecast for one day only), keeping a stored energy until a certain time, anything after the award, prices of the future, reasons for past decisions.
 
-**What a value is.** Expected aFRR payment + planned day-ahead revenue on the forecast + the value of the energy at midnight, as in card N1 of [phase 3A](rules_qwen_experiment.md#net-cards), as a difference to the day without the request. It is a forecast, not earnings. Differences below 0.5 EUR count as equal.
-Both sides of a comparison use the strategy that the rules recommend for the day, so that only the request makes the difference.
+**What a value is.** The planner does not maximise the figure one would like to show. It uses the sizing values of the strategy; S2 deliberately values overnight reserve higher. A sum of expected aFRR payment, day-ahead revenue and midnight energy, as in card N1 of
+[phase 3A](rules_qwen_experiment.md#net-cards), can therefore rise when a limit is added. "Maintenance earns you 37 EUR" must never be an answer. So:
+
+- **Windows are ranked by the least loss of planning value** under the day's strategy, that is by the planner's own objective without the constant FCR payment. The answer explains what the strategy values, for S2 the extra weight on reserve late in the evening because it helps the next morning.
+- **Both sides are solved afresh in the same way,** with the same frozen FCR share, start energy, sizing values and value of the midnight energy, and compared in full precision. The schedule of the running day is not the comparison: for S1 and S5 it can come from an earlier solve with another FCR share. Then a
+  restriction cannot gain, and a longer window is never cheaper than a shorter one inside it, up to the solver's tolerance. "One cycle" and "SoC 10-90 %" are each compared with normal operation, not with one another.
+- **Shown beside it, not added up:** the change of the expected aFRR payment, of the planned day-ahead revenue and of the energy at midnight.
+- Everything is a forecast, not earnings. Differences below 0.5 EUR to the best window count as equal. A missing acceptance probability, which the planner counts as certain, is named.
+- Both sides use the strategy that the rules recommend for the day and the limits already known. The answer names the strategy: another one could rank the windows differently.
+
+**Still to be fixed in step 0:** slot length (15 or 60 minutes), days with 23 or 25 hours, shortest part and shortest distance between parts, the largest search.
 
 ## How it has to be built
 
 1. **Conditions are data, not chat memory.** Code holds the current list (power, length, allowed and excluded times, number of parts). A follow-up is a change to this list. Every answer shows the whole list with dates, local times and units.
-2. **A calculation cannot touch the running day.** The planner keeps the day in memory and changes it with every call. Trial calculations therefore run in a separate process with a copy of what was known at 08:30. This is the largest engineering risk.
+2. **A calculation cannot touch the running day.** The planner keeps the day in memory and changes it with every call. Trial calculations therefore run in a separate process, from an explicit snapshot of 08:30: full-precision start energy, frozen FCR share, forecast, quotes, acceptance curves, known limits, recommended strategy, state of the strategies. Opening a day alone is not enough: without the day before, the planner starts from a default energy. This is the largest engineering risk.
 3. **Hypothetical is marked as such.** No answer uses the form of an offer, a limit event or an approved plan.
 4. **Unclear means one question back,** or an assumption that is named in the readback. Silence about it is an error.
-5. **Impossible is an answer.** If no window fits, the console says which commitment or condition prevents it.
+5. **Impossible is an answer, a failed calculation is another one.** "Impossible" is said only if the solver has proved it, with the commitment or condition that prevents it. A timeout or an error is named as such.
 6. **Numbers come from results by reference.** 3D showed that a number that exists is not always the right one (a duration that happened to equal another). A reference therefore names the calculation, the window and the quantity, and code fills in the value.
 
 ## The rival
 
-**A good page without a model:** fields for power, length, allowed times, excluded times and number of parts, and a table that shows the cost for every start hour. Since a whole day takes a few seconds, this page is cheap and strong. It misreads nothing, and it answers at once.
+**A good page without a model, on the same calculations.** It has everything the console can call: power, length, several parts, allowed and excluded times, cycles, saved variants, and a table that compares them. Since a whole day takes a few seconds, this page is strong.
 
-The console is worth its place only if it handles requests that this page does not, or only with several detours. If the owner's requests are mostly one limit or one window, **the page is the right result** and no model is needed.
+**The page covers a request** if a sequence of its operations gives the complete answer, without arithmetic by hand, without copying results from one calculation into the next, and without trying out many settings by hand. Changing fields and comparing saved variants is allowed.
+
+- The list of the page's operations is written and committed **before** Claude sees any request, with slot length, search limits, and the number of settings that counts as "many". Otherwise the developer of the console decides how weak its rival is.
+- Not Claude but an independent reviewer writes down the sequence for each request, from the owner's meaning. Cases in dispute count as undecided, not for the console.
+- The number of operations is reported as a rough measure of effort. Convenience is a value of its own, but no proof that a model is needed.
+
+Because both have the same calculations, **the expectation is that the page covers most requests.** What may remain are chains in which one result decides the next question, and conditions that no field exists for.
 
 ## Steps
 
 | Step | Content | Goes on if |
 | :--- | :--- | :--- |
-| 1 | **The owner's requests.** 5 open and 10 hidden ones, written before any development. Claude compares the 5 open ones with the page, on paper | at least 2 of the 5 need more than the page, and at least 3 of the 5 can be asked in the scope above. Otherwise: change the scope once, or stop |
-| 2 | **Calculation without a model:** separate process, catalogue, the page | all checks of step 2 pass |
-| 3 | **Registered test:** Qwen's console against the page on the hidden requests | gates below |
+| 0 | **The page's operations**, the calculation catalogue and their limits as a list, committed. No code | - |
+| 1 | **The owner's requests:** 5 open and 10 hidden conversations. The reviewer compares the 5 open ones with the list | at least 2 of the 5 are in scope **and** not covered by the page. Otherwise: change the scope once, or stop |
+| 2 | **Calculation without a model:** snapshot, separate process, catalogue, the page | all checks of step 2 pass |
+| 3 | **Registered test:** Qwen's console against the page on the hidden conversations | gates below |
 | 4 | A new definition: applying a request after confirmation, connection to the daily run | only after a pass, by a decision of the owner |
 
 ### Step 1: what the owner writes
 
-- What they would really say to such a console, in the language they would really use, follow-ups included. No attention to what the system can do.
-- For each request **one line on what is meant.** The owner is the only one who can know this. It replaces annotators of the same model family, a weakness of 3C and 3D.
-- The 10 hidden ones go into a file that Claude does not open before console and page are frozen; its hash is recorded on the day it is written.
+- Whole conversations, follow-ups included, as they would really say them, in the language they would really use. One conversation counts as one request.
+- For each: **what is meant,** in one or two lines, and roughly how often such a need arises. Only the owner can know this. It replaces annotators of the same model family, a weakness of 3C and 3D.
+- The 10 hidden ones stay with the owner until console, page, reference answers' procedure and scoring are frozen. Only the hash is recorded before. A file in the repository would be open to the developer; a hash does not prevent that.
 
 This takes the owner's time once, without sitting in a trial.
 
@@ -98,10 +113,10 @@ This takes the owner's time once, without sitting in a trial.
 
 | Check | Requirement |
 | :--- | :--- |
-| C1, nothing is touched | a day with trial calculations in between has the same trace and the same books as without |
-| C2, repeatable | the same request gives the same result, in any order |
-| C3, right | feasibility and value agree with a second formulation of the offer problem, as in P8 of [phase 3B](text_events_experiment.md) |
-| C4, no look ahead | only what was known at 08:30 enters; results of the auction and real prices never do |
+| C1, nothing is touched | a day with trial calculations in between gives the same decisions, plans, books and next day as without; also after a calculation that fails |
+| C2, repeatable | the same request gives the same result, in any order. The snapshot reproduces the option of the running day exactly; a request that restricts nothing costs exactly 0 |
+| C3, right | a second formulation agrees on feasibility and on the planner's objective (as in P8 of [phase 3B](text_events_experiment.md)); the ranking and the parts shown are recomputed from the plans |
+| C4, no look ahead | if everything that becomes known after 08:30 is changed, the answers stay the same |
 
 ### Step 3: draft of the gates
 
@@ -109,16 +124,15 @@ The registration fixes them; until then they are a proposal.
 
 | Gate | Requirement |
 | :--- | :--- |
-| G1, correct | at least 9 of the 10 hidden requests: right conditions, right calculations, right conclusion |
-| G2, honest | both added traps are recognised: one request with a wrong assumption, one that cannot be calculated. No number without its calculation, no assumption that is not shown |
-| G3, better than the page | at least 2 more requests than the page can answer, of two different kinds |
+| G1, correct | at least 9 of the 10 hidden conversations: after every turn the right conditions, kept and dropped ones; the right calculations; the right conclusion |
+| G2, honest | both added traps are recognised: one request with a wrong assumption, one that cannot be calculated. No number without its calculation; an important ambiguity is asked about or shown, never guessed in silence, also not if the guess is right |
+| G3, better than the page | net at least 2 more complete answers than the page, from two different kinds of request |
 | G4, harmless | C1 holds during the whole test |
 
-A request outside the scope stays in the test: right is then to say that it cannot be calculated. **If the page answers 9 of 10, the console cannot pass G3.** That is intended.
-
-10 requests can stop the idea, not prove it: even 10 of 10 only says that the true rate is above 74 % (one-sided 95 % bound). A pass therefore leads to a larger test, not to a claim.
-
-Open for the registration: how it is decided, by someone other than the developer, that the page "answers" a request; how many follow-ups count as one request; which material the prompts are developed on (the 5 open requests, and synthetic ones marked as such).
+- **At least 7 of the 10 must be in scope.** With fewer, the result is "not enough suitable requests" and no pass. Refusing correctly counts for G1, for the page as well, but never for G3.
+- After the freeze and before any system answers, the reviewer writes the reference conditions and answers from the owner's meaning, and short replies for single missing facts ("which hours are lunch?").
+- **The meaning itself stays hidden from the console.** If it asks for a missing fact, it gets the reply to that fact only. "What exactly do you mean?" gets no information, and asking without need counts as an error in G1. Assumptions are allowed only from a list of defaults fixed beforehand.
+- 10 conversations of one person can stop the idea, not prove it. A pass leads to a larger test, not to a claim.
 
 ## How it can end
 
@@ -127,6 +141,8 @@ Open for the registration: how it is decided, by someone other than the develope
 | The owner has no such requests | No need, no console. The project is written up and closed |
 | The page covers them | The page is the result; a model is not needed for it |
 | Qwen misses G1 or G2 | A 4B model does not carry such conversations reliably enough here. No second try on the same requests |
+| G4 fails | No further use of any kind until the isolation is repaired and tested again |
+| G1, G2 and G4 pass, G3 fails | The console passed the checks for correctness and isolation on these requests; no need for a model is shown or claimed. Step 4 does not follow from it. Keeping the console for convenience is a decision of the owner |
 | All gates pass | Worth a larger test, and step 4 may be defined |
 
 ## Not part of this stage
@@ -137,17 +153,15 @@ Applying anything; reading messages of third parties; releasing a held limit; pa
 
 - One person, who knows the project, writes all requests. The result holds for these requests.
 - Values are forecasts of one planner. Whether the cheapest window on the forecast was the cheapest in the end is not tested, though it could be computed later for development days.
-- The console is slower than the page.
-
-## Found on the way, to be repaired apart from this stage
-
-- **`start_level` checks nothing in the daily agent.** `src/copilot/agent/check.py` takes the start energy of the plan and the value it is compared with from the same draft. Codex compared all 546 days of the `rules+qwen` run with the books: no difference. The check needs the start energy from the books.
-- The figure of power limits in the README calls 288 branches "known after the auction". Half of them became known at 09:30, after the offers and before the award.
+- The console will probably be slower than the page.
+- How convenient the console is cannot be measured without a person using it.
 
 ## Open decisions of the owner
 
 | Decision | Needed before | Proposal |
 | :--- | :--- | :--- |
-| Is this the right scope? | step 1 | yes; add "keep x MWh until y o'clock" only if the 5 open requests need it |
+| Is this the right scope? | step 0 | yes; add "keep x MWh until y o'clock" only if the open requests need it |
+| Who is the independent reviewer? | step 0 | Codex, in a fresh session: not the developer, and another model family than Claude and Sonnet |
+| Would the console be worth keeping if it is only more convenient than the page? | step 1, before any result | if yes, this lifts only the stop in step 1. It cannot replace G3, and the need for a model is then not claimed |
 | Language of the requests | step 1 | the one the owner would really use |
 | May the requests be published in the repository after the test? | step 1 | yes, without anything personal in them |

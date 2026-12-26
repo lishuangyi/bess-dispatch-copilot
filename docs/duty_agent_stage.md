@@ -124,3 +124,8 @@ control room; the question how often exceptions happen, which the synthetic case
 | Second annotator: Sonnet (default) or Codex | step 3 |
 | Must a real person approve every plan on a day with an exception, or only release limits? | the connection to the daily run |
 | Which brain runs on ordinary days? The command line default is `rules`; Codex suggests `rules+qwen`, Claude the rules without a model call, because the run showed no gain from the call | the connection to the daily run |
+
+## Found afterwards, still to be repaired (2026-12-26)
+
+- **`start_level` checks nothing in the daily agent.** `src/copilot/agent/check.py` takes the start energy of the plan and the value it is compared with from the same draft. Codex compared all 546 days of the `rules+qwen` run with the books: no difference. The check needs the start energy from the books.
+- The figure of power limits in the README calls 288 branches "known after the auction". Half of them became known at 09:30, after the offers and before the award.
