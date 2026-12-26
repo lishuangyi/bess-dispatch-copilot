@@ -10,6 +10,8 @@ before its code. Steps 1 to 3 are done, see below; the stage has ended.
 **Step 3 is done, and it failed** (2026-12-26): see [the result](confirm_release_experiment.md#result-of-stage-2-2026-12-26). 1 of 240 floors was looser than the texts allow (required: 0), 5 controls were held without need (allowed: 4), and Qwen's right
 proposals contain 69.97 % of what could be released (required: 70 %). Its lead over the word lists is undecided. **By the registered rules the stage ends here and nothing is connected to the daily run.**
 
+**What comes next** is defined in [the operating console](console_stage.md) (2026-12-26).
+
 ## Owner decision
 
 - 2026-12-25: the rules are a tool of the agent. First keep the earnings level with the rules, then make the agent valuable.

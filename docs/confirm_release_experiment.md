@@ -664,6 +664,7 @@ My expectation was that Q1 passes, Q2 is open and Q3 undecided. **The first was 
 
 - **Without the two cases on which the three labels do not all agree** (238 left), Q2 and Q3 would pass, Q1 would not. This says how close Q2 and Q3 are to their limits. The gates count all 240.
 - What the right proposals of Qwen win back: 36 MWh ends that waited for a confirmation, 152 MWh extra tightness of the coarse rules, 425 MWh what only the reply made known.
+  *Correction of 2026-12-26 (found by Codex, recomputed): in 5 cases the reply changes nothing by the labels; they contribute 44.8 MWh. What the replies newly support is 380 MWh. The split used the readers' limits instead of the labels. No gate is affected.*
 - 231 of 240 notices lead to a hold, 87 to a proposal. Qwen needs 22 s per case (median), at most 40 s.
 - The fallen conditions of the trial would hold: 13 wrong proposals (5 to 40), D_F 73 % of W(F), W0 - W1 65 % of W0.
 

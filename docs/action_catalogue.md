@@ -87,6 +87,8 @@ for this gate either: its ledger closes for the auction at 08:58.
 **Gap 2: after the award the system knows only "deliver all" or "stop".** In 266 of 288 late branches it escalates `commitment_undeliverable`, and the approved plan is withdrawn. The real action is number 11 or 12: take back or report the missing part, keep the rest,
 and plan the day-ahead position around it. The arithmetic is exact and belongs in code; a person has to approve it.
 
+*Correction of 2026-12-26 (found by Codex): only 144 of the 288 late branches are after the award (limit known at 10:30, 133 escalated). In the other 144 it became known at 09:30, after the offers and before the award (133 escalated as well).*
+
 Neither gap needs a language model.
 
 ## Paper check: does choosing what to look up matter?
