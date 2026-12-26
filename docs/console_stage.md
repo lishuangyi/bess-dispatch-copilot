@@ -162,7 +162,7 @@ Applying anything; reading messages of third parties; releasing a held limit; pa
 | Decision | Needed before | Proposal |
 | :--- | :--- | :--- |
 | Is this the right scope? | step 0 | yes; add "keep x MWh until y o'clock" only if the open requests need it |
-| Who is the independent reviewer? | step 0 | Codex, in a fresh session: not the developer, and another model family than Claude and Sonnet |
+| ~~Who is the independent reviewer?~~ | step 0 | **Decided 2026-12-26: Codex, in a fresh session.** Not the developer, and another model family than Claude and Sonnet |
 | ~~Would the console be worth keeping if it is only more convenient than the page?~~ | step 1 | **Decided 2026-12-26: yes.** This lifts only the stop in step 1. It does not replace G3: without G3 the need for a model is not claimed |
 | Language of the requests | step 1 | the one the owner would really use |
 | May the requests be published in the repository after the test? | step 1 | yes, without anything personal in them |
