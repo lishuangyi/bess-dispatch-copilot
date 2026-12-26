@@ -14,7 +14,8 @@ Power limits (--events, docs/text_events_experiment.md) are looked up at 08:30, 
 approvals carry the identifier of the limit snapshot they were made under, and until 12:00 every change of the snapshot
 re-plans the day. A solver or system fault on a limited day is a TechnicalError, never an escalation.
 Every step is a record in a hash-chained trace (trace.jsonl). An invalid or inconsistent answer, or an error, takes the
-deterministic fallback (the rules brain's choice) and is logged as a fallback. After the last day the plans are
+deterministic fallback (the rules brain's choice) and is logged as a fallback. With --brain rules+qwen the same choice
+is also shown to Qwen as a recommendation (advised.py). After the last day the plans are
 replayed through bess's delivery replay and ledger (scripts/agent/replay.py).
 """
 
@@ -136,8 +137,10 @@ class Orchestrator:
         self.trace(d, clock, "tool", op=op, args=kw, result=out)
         return out
 
-    def _run_checks(self, day: str, point: str, inv) -> tuple[dict, set[str]]:
+    def _run_checks(self, day: str, point: str, inv, brain=None) -> tuple[dict, set[str]]:
         res: dict = {}
+        if point == "capacity" and hasattr(brain, "always"):
+            return self._advised_checks(day, inv, brain.always)
         if point == "capacity":
             by_con: dict[str, list[str]] = {"normal": ["S1"]}
             for c in inv.candidates:
@@ -168,6 +171,34 @@ class Orchestrator:
             prev[p] = {k: d[k] for k in ("planned_da_eur_forecast", "planned_e_end_mwh", "reserves_relaxed")}
         res["plan_preview"] = prev
         return res, {f"posture:{p}" for p in prev}
+
+    def _advised_checks(self, day: str, inv, always: tuple[str, ...]) -> tuple[dict, set[str]]:
+        """rules+qwen: the fixed options first, then those asked for, and always the settled history."""
+        keys = list(dict.fromkeys([*always, *[c.key for c in inv.candidates]]))
+        by_con: dict[str, list[str]] = {}
+        for k in keys:
+            sid, con = k.split(":")
+            by_con.setdefault(con, []).append(sid)
+        got = {}
+        for con, ids in by_con.items():
+            for sid, v in self._tool(day, "08:31", "candidates", ids=ids, constraint=con).items():
+                got[f"{sid}:{con}"] = v
+        cands = {k: got[k] for k in keys}
+        self._vs_bess(cands)
+        history = self._tool(day, "08:32", "shadow_history", policies=sorted({k.split(":")[0] for k in keys}))
+        res = {"candidates": cands, "shadow_history": history}
+        return res, {k for k, v in cands.items() if v.get("feasible", True)}
+
+    @staticmethod
+    def _judge(brain, point: str, dec, evaluated: set[str], packet: dict, results: dict) -> str | None:
+        """A brain may bring its own checker; the default is brain.consistent."""
+        if hasattr(brain, "judge"):
+            return brain.judge(point, dec, evaluated, packet, results)
+        return consistent(point, dec, evaluated)
+
+    @staticmethod
+    def _basis(brain, point: str, dec, packet: dict, results: dict) -> dict:
+        return brain.basis(point, dec, packet, results) if hasattr(brain, "basis") else {}
 
     @staticmethod
     def _vs_bess(cands: dict) -> None:
@@ -204,10 +235,18 @@ class Orchestrator:
             self._vs_bess(results["candidates"])
         st["repairs"] = st.get("repairs", 0) + 1
         dec2 = brain.repair(point, packet, results, dec, why)
-        why2 = consistent(point, dec2, evaluated)
+        why2 = self._judge(brain, point, dec2, evaluated, packet, results)
         self._flush_calls(day, clock)
         self.trace(
-            day, clock, "repair", point=point, brain=brain.name, answer=dec2.model_dump(), rejected=why2, after=why
+            day,
+            clock,
+            "repair",
+            point=point,
+            brain=brain.name,
+            answer=dec2.model_dump(),
+            rejected=why2,
+            after=why,
+            **self._basis(brain, point, dec2, packet, results),
         )
         if why2 is None:
             st["repaired"] = st.get("repaired", 0) + 1
@@ -255,9 +294,9 @@ class Orchestrator:
             self._flush_calls(day, clock)
             self.trace(day, clock, "investigate", point=point, brain=brain.name, answer=inv.model_dump(), rejected=why)
             if why is None:
-                results, evaluated = self._run_checks(day, point, inv)
+                results, evaluated = self._run_checks(day, point, inv, brain)
                 dec = brain.decide(point, packet, results)
-                why = consistent(point, dec, evaluated)
+                why = self._judge(brain, point, dec, evaluated, packet, results)
                 self._flush_calls(day, clock)
                 self.trace(
                     day,
@@ -268,6 +307,7 @@ class Orchestrator:
                     answer=dec.model_dump(),
                     evidence_available=sorted(results),
                     rejected=why,
+                    **self._basis(brain, point, dec, packet, results),
                 )
                 if why is not None and self.repair and hasattr(brain, "repair"):
                     dec, why = self._repair(day, clock, point, packet, results, evaluated, dec, why, brain, st)
@@ -541,6 +581,10 @@ class Orchestrator:
             fb = BESS_OFFER
         else:
             fb = self._fallback_capacity(d, packet)
+            if hasattr(brain, "always"):  # rules+qwen: the fallback's choice is also the recommendation
+                if not self.fallback.reviewed:
+                    raise SystemExit(f"{d}: the rule has not reviewed this month; start on the first day of a month")
+                packet["advice"] = {"recommendation": fb.key, "review_figure": self.fallback.review_figure}
         choice, how = self._point(d, "08:30", "capacity", packet, fb, brain)
         offer = self._send_offers(d, choice, how)
         award = self._tool(d, "10:00", "auction")
@@ -590,6 +634,10 @@ def make_brain(spec: str, out: Path, mode: str, recording: str | None):
         from copilot.agent.qwen import QwenBrain
 
         return QwenBrain(Path(recording) if recording else out / "qwen_recording.jsonl", mode)
+    if spec == "rules+qwen":
+        from copilot.agent.advised import AdvisedQwenBrain
+
+        return AdvisedQwenBrain(Path(recording) if recording else out / "rules_qwen_recording.jsonl", mode)
     if spec.startswith("fixed:"):
         parts = spec.split(":")[1:]
         return FixedBrain(*parts)
@@ -600,15 +648,19 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)
-    ap.add_argument("--brain", default="rules", help="rules | fixed:S2[:buffered]")
+    ap.add_argument(
+        "--brain",
+        default="rules",
+        help="rules | qwen (Qwen decides) | rules+qwen (the rule recommends, Qwen decides) | fixed:S2[:buffered]",
+    )
     ap.add_argument("--name", default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--fill", type=float, default=0.0)
     ap.add_argument("--info-time", default="12:00", help="stage-1 information time, D-1 local (bess: 12:00)")
     ap.add_argument("--no-replay", action="store_true")
     ap.add_argument("--no-repair", action="store_true", help="no repair call after a rejected decision (week 2)")
-    ap.add_argument("--mode", default="record", choices=["record", "replay"], help="model replies (qwen brain)")
-    ap.add_argument("--recording", default=None, help="recorded model replies (default <out>/qwen_recording.jsonl)")
+    ap.add_argument("--mode", default="record", choices=["record", "replay"], help="model replies (Qwen)")
+    ap.add_argument("--recording", default=None, help="recorded model replies (default <out>/<brain>_recording.jsonl)")
     ap.add_argument(
         "--fault",
         action="append",
@@ -643,6 +695,7 @@ def main() -> None:
         faults=[f"{k[1]}:{k[0]}:{v}" for k, v in faults.items()],
         repair=not a.no_repair,
         **({"events": a.events} if a.events else {}),
+        **({"prompts": list(brain.prompts)} if hasattr(brain, "prompts") else {}),
     )
     calls_log = out / f"{name}_calls.jsonl"
     calls_log.write_text("")

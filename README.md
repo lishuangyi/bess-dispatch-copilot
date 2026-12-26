@@ -90,6 +90,8 @@ To add a power limit, describe it in a file and pass `--events limits.yaml`. Thi
      --info-time 08:30 --brain qwen --out results/demo-qwen
    ```
 
+To let the rules advise Qwen, use `--brain rules+qwen` and start on the first day of a month.
+
 Expect one to two and a half minutes per decision on an RTX 2060. Replies are recorded, so `--mode replay` repeats a run
 exactly, without a GPU.
 
@@ -121,6 +123,17 @@ compare. Then it **decides**, using only options the tools have evaluated. Every
 A **power limit** says that the battery may use only part of its power for some hours, for example during work on its
 transformer. Limits are given to a run as exact data (`--events`). The system does not read them from messages; see
 [below](#is-the-model-good-at-reading-text).
+
+### Option: the rules advise, Qwen decides
+
+With `--brain rules+qwen` the rules also work as a tool of the agent. At 08:30 they suggest a strategy. Qwen may follow it,
+or choose another one if at least one earnings comparison favours it. Everything else stays the same. This is an option,
+not the default.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/architecture-rules-qwen-dark.png">
+  <img src="docs/figures/architecture-rules-qwen.png" alt="The same system with the option rules+qwen. The rules suggest a strategy to Qwen at 08:30 and also take over if Qwen is late or its answer is invalid. Snapshot, planning tools, validator, approval and markets are unchanged.">
+</picture>
 
 ## Results
 
@@ -156,26 +169,37 @@ This test used the rules' choices, not the Qwen brain ([details](docs/text_event
 
 ### Does it earn more?
 
-**No.** It earns about the same as the baseline, and simple rules do better.
+**No.** On its own, Qwen earns about the same as the baseline. With the rules' advice it earns as much as the rules, but we
+could not show that it earns more than they do.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cumulative-dark.png">
-  <img src="docs/figures/cumulative.png" alt="Line chart from January 2025 to June 2026. The rules brain climbs to about 12,200 EUR above the baseline, while the Qwen brain stays close to it and ends 411 EUR above.">
+  <img src="docs/figures/cumulative.png" alt="Line chart from January 2025 to June 2026. The rules climb to 12,185 EUR above the baseline. Qwen with the rules' advice runs just above them and ends at 13,238 EUR. Qwen without advice stays close to the baseline and ends 411 EUR above.">
 </picture>
 
 | Who decides | Net per day | Compared with the baseline (95 % interval) |
 | :--- | ---: | ---: |
 | Baseline (`bess`: always the same strategy) | 493 EUR | |
-| **Qwen brain** | **494 EUR** | +0.75 [-2.38, +3.53] |
-| Rules brain | 516 EUR | +22.32 [+15.28, +29.36] |
+| **Qwen, no advice** (the default) | **494 EUR** | +0.75 [-2.38, +3.53] |
+| Rules only | 516 EUR | +22.32 [+15.28, +29.36] |
+| **Qwen with the rules' advice** (option) | **518 EUR** | +24.24 [+17.52, +31.24] |
 
-One likely reason is our own safeguard. Qwen's first answer was often to carry energy overnight, which paid off in 2025.
-The consistency check rejected many of those answers, and the repair step turned 121 of them back into the baseline
+**With advice,** Qwen is 1.93 EUR per day ahead of the rules, with an interval of [-0.59, +4.78]. That meets the target we set
+before the run, to reach the rules, and no more:
+
+- The lead comes from January to March 2025, when the rules had little history to work with. After that the two are level.
+- One extra line in the rules, without any model, earned 519 EUR per day. We wrote it after seeing the first two months, so it
+  proves nothing about the future, but it shows that the lead does not need an LLM.
+- Qwen followed the advice on 398 days and departed on 61. On 87 days the rules took over: 69 inconsistent answers and 18
+  injected timeouts. There were no unsafe actions.
+
+**Without advice,** one likely reason for the weak result is our own safeguard. Qwen's first answer was often to carry
+energy overnight, which paid off in 2025. The consistency check rejected many of those answers, and the repair step turned 121 of them back into the baseline
 strategy. In 90 of these cases a consistent carry option was available.
 
-We then tested a corrected protocol in which the rules recommend and Qwen decides, on 72 recorded situations. It failed
-three of its four criteria and was not adopted. 65 of the 72 decisions were the same as the rules' recommendation
-([details](docs/rules_qwen_experiment.md)).
+Before the long run with advice we tested its protocol on 72 recorded situations. It failed three of its four criteria,
+mostly because Qwen filled in its answer wrongly, and 65 of the 72 decisions just repeated the advice. So it is an option and
+not the default ([details and results](docs/rules_qwen_experiment.md)).
 
 ### Is the model good at reading text?
 

@@ -3,12 +3,15 @@
     python docs/figures/build.py                   # the HTML files (standard library only)
     python docs/figures/build.py --chrome PATH     # and the PNGs, 2x screenshots by a headless Chrome
 
-Writes architecture, cumulative, limits and reading next to this file. cumulative reads phase2_monthly.csv: monthly
-net EUR per arm, summed from the phase 2 run (docs/brain_system.md). The other numbers are from
+Writes architecture, architecture-rules-qwen, cumulative, limits and reading next to this file. The second one is the
+option --brain rules+qwen (docs/rules_qwen_experiment.md, addendum). cumulative reads phase2_monthly.csv: monthly
+net EUR per arm, summed from the phase 2 run (docs/brain_system.md) and, for rules_qwen, from the long run in
+docs/rules_qwen_experiment.md. The other numbers are from
 docs/text_events_experiment.md (limits, run 2) and docs/sealed_results.md (reading).
 
-Colours keep their meaning in every figure: blue is Qwen, orange the rules; green, grey and red are outcomes. The
-architecture adds one colour per column, and an arrow has the colour of the box it leaves.
+Colours keep their meaning in every figure: blue is Qwen (dashed: without the rules' advice), orange the rules;
+green, grey and red are outcomes. The architecture adds one colour per column, and an arrow has the colour of the
+box it leaves.
 """
 
 import argparse
@@ -113,7 +116,10 @@ svg {{ width: 100%; min-width: {WIDTH}px; display: block; font-family: Inter, sy
     return slug, h
 
 
-def architecture():
+def architecture(advised=False):
+    """The daily run with --brain qwen, or with --brain rules+qwen (advised): the rule also recommends at 08:30."""
+    slug = "architecture-rules-qwen" if advised else "architecture"
+
     def node(x, y, w, h, name, subs, kind):
         focal, off = kind == "brain", kind == "off"
         if focal:
@@ -132,15 +138,32 @@ def architecture():
         dashed = ' stroke-dasharray="5,5"' if dash else ""
         return (
             f'<path d="{d}" fill="none" stroke="var(--{kind}-edge)" stroke-width="{width}"{dashed} '
-            f'marker-end="url(#architecture-{kind}-edge)"/>'
+            f'marker-end="url(#{slug}-{kind}-edge)"/>'
         )
 
     panels = (
         (8, 208, "What it knows", "knows"),
-        (240, 240, "What decides", "decides"),
+        (240, 240, "What decides: rules+qwen" if advised else "What decides", "decides"),
         (504, 212, "What checks", "checks"),
         (740, 212, "Where it trades", "trades"),
     )
+    if advised:
+        rules = [
+            arrow("M 328,140 V 183", "rules"),
+            text(318, 167, "advice", 13, "soft", "end"),
+            arrow("M 392,186 V 143", "decides", dash=True),
+            text(402, 167, "fallback", 13, "soft", "start"),
+            arrow("M 464,102 H 602 Q 610,102 610,110 V 183", "rules", dash=True),
+        ]
+        box = node(256, 64, 208, 76, "Rules", ["08:30  suggest a strategy", "take over if late or invalid"], "rules")
+        roles = "Rules suggest a strategy at 08:30, Qwen decides, and the rules take over if it is late or invalid."
+    else:
+        rules = [
+            arrow("M 360,186 V 131", "decides", dash=True),
+            arrow("M 464,96 H 602 Q 610,96 610,104 V 183", "rules", dash=True),
+        ]
+        box = node(256, 64, 208, 64, "Rules fallback", ["if late or invalid"], "rules")
+        roles = "Rules take over if the model is late or invalid."
     body = [rect(x, 8, w, 472, f"{kind}-panel", rx=12) for x, w, _, kind in panels]
     body += [text(x + 16, 38, name, 15, f"{kind}-head", "start", 600) for x, _, name, kind in panels]
     body += [
@@ -157,9 +180,8 @@ def architecture():
         text(318, 318, "asks", 13, "soft", "end"),
         arrow("M 392,344 V 289", "decides"),
         text(402, 318, "facts", 13, "soft", "start"),
-        # fallback, and the way back to the next morning
-        arrow("M 360,186 V 131", "decides", dash=True),
-        arrow("M 464,96 H 602 Q 610,96 610,104 V 183", "rules", dash=True),
+        # the rules, and the way back to the next morning
+        *rules,
         arrow("M 846,286 V 341", "trades"),
         arrow("M 846,412 V 440 Q 846,448 838,448 H 120 Q 112,448 112,440 V 415", "trades", dash=True),
         text(360, 440, "next day", 13, "soft"),
@@ -169,7 +191,7 @@ def architecture():
             24, 186, 176, 100, "Snapshot", ["prices and forecasts", "known power limits", "nothing from later"], "knows"
         ),
         node(24, 344, 176, 68, "Settlement", ["result, charge level"], "knows"),
-        node(256, 64, 208, 64, "Rules fallback", ["if late or invalid"], "rules"),
+        box,
         node(256, 186, 208, 100, "Qwen3.5-4B", ["08:30  how much to offer", "10:02  charge at day end"], "brain"),
         node(256, 344, 208, 68, "Planning tools", ["optimizer, history"], "decides"),
         node(520, 186, 180, 100, "Validator", ["independent code", "can veto offers", "and plans"], "checks"),
@@ -178,11 +200,11 @@ def architecture():
         node(756, 344, 180, 68, "Day-ahead market", ["plan fixed at 12:00"], "trades"),
     ]
     return page(
-        "architecture",
-        "How one trading decision is made",
+        slug,
+        "How one trading decision is made" + (" (rules+qwen)" if advised else ""),
         "A snapshot of what is known goes to the local language model Qwen, which asks planning tools for facts. An "
         "independent validator checks its reserve offers and its day-ahead plan, and the plan also needs an approval. "
-        "The settled day feeds the next one. Rules take over if the model is late or invalid.",
+        f"The settled day feeds the next one. {roles}",
         488,
         body,
         THEME | COLUMNS,
@@ -192,11 +214,11 @@ def architecture():
 
 def cumulative():
     rows = list(csv.DictReader((HERE / "phase2_monthly.csv").open()))
-    lead = {"rules": [0.0], "qwen": [0.0]}
+    lead = {"rules": [0.0], "qwen": [0.0], "rules_qwen": [0.0]}
     for r in rows:
         for k, v in lead.items():
             v.append(v[-1] + float(r[k]) - float(r["bess"]))
-    x0, x1, y0, y1, top, n = 64, 800, 372, 92, 14000, len(rows)
+    x0, x1, y0, y1, top, n = 64, 720, 372, 92, 14000, len(rows)
 
     def px(i):
         return round(x0 + (x1 - x0) * i / n, 1)
@@ -204,8 +226,8 @@ def cumulative():
     def py(v):
         return round(y0 - (y0 - y1) * v / top, 1)
 
-    r_end, q_end = lead["rules"][-1], lead["qwen"][-1]
-    body = head("Simple rules earn more, Qwen matches the baseline", "Cumulative EUR above the baseline, 546 days")
+    title = "With the rules' advice, Qwen earns as much as the rules"
+    body = head(title, "Cumulative EUR above the baseline, 546 days")
     for v in range(0, 12001, 4000):
         colour = "line" if v == 0 else "grid"
         body.append(f'<line x1="{x0}" y1="{py(v)}" x2="{x1}" y2="{py(v)}" stroke="var(--{colour})"/>')
@@ -214,16 +236,21 @@ def cumulative():
     for i, name in ((0, "Jan 2025"), (3, "Apr"), (6, "Jul"), (9, "Oct"), (12, "Jan 2026"), (15, "Apr"), (18, "Jul")):
         body.append(f'<line x1="{px(i)}" y1="{y0}" x2="{px(i)}" y2="{y0 + 6}" stroke="var(--line)"/>')
         body.append(text(px(i), y0 + 25, name, 14))
-    for k in ("rules", "qwen"):
+    arms = (
+        ("rules", "rules", "", "Rules only"),
+        ("qwen", "qwen", ' stroke-dasharray="7 6"', "Qwen, no advice"),
+        ("rules_qwen", "qwen", "", "Qwen with advice"),
+    )
+    for k, colour, dash, _ in arms:
         pts = " ".join(f"{px(i)},{py(v)}" for i, v in enumerate(lead[k]))
-        body.append(f'<polygon points="{x0},{y0} {pts} {x1},{y0}" fill="var(--{k})" fill-opacity="0.10"/>')
         body.append(
-            f'<polyline points="{pts}" fill="none" stroke="var(--{k})" stroke-width="2.5" stroke-linejoin="round" '
-            'stroke-linecap="round"/>'
+            f'<polyline points="{pts}" fill="none" stroke="var(--{colour})" stroke-width="2.5" stroke-linejoin="round" '
+            f'stroke-linecap="round"{dash}/>'
         )
-    for k, name, end in (("rules", "Rules", r_end), ("qwen", "Qwen", q_end)):
+    for k, colour, _, name in arms:
+        end = lead[k][-1]
         body.append(
-            f'<circle cx="{x1}" cy="{py(end)}" r="6" fill="var(--{k})" stroke="var(--surface)" stroke-width="2"/>'
+            f'<circle cx="{x1}" cy="{py(end)}" r="6" fill="var(--{colour})" stroke="var(--surface)" stroke-width="2"/>'
         )
         body.append(
             text(x1 + 16, py(end) + 5, f'{name} <tspan font-weight="600">+{end:,.0f}</tspan>', 16, "ink", "start")
@@ -231,8 +258,8 @@ def cumulative():
     return page(
         "cumulative",
         "Net result against the baseline",
-        f"From January 2025 to June 2026 the rules brain ends {r_end:,.0f} EUR above the baseline and the Qwen brain "
-        f"{q_end:,.0f} EUR above it.",
+        f"From January 2025 to June 2026 the rules end {lead['rules'][-1]:,.0f} EUR above the baseline, Qwen with the "
+        f"rules' advice {lead['rules_qwen'][-1]:,.0f} EUR and Qwen without it {lead['qwen'][-1]:,.0f} EUR.",
         416,
         body,
     )
@@ -321,6 +348,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--chrome", help="path of a Chrome or chrome-headless-shell for the PNGs")
     a = ap.parse_args()
-    for slug, h in (architecture(), cumulative(), limits(), reading()):
+    for slug, h in (architecture(), architecture(advised=True), cumulative(), limits(), reading()):
         if a.chrome:
             shoot(a.chrome, slug, h)
