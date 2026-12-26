@@ -6,6 +6,7 @@ Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra,
 
 - 2026-12-26: the stage [exception duty agent](duty_agent_stage.md) ended without a pass. A read-only analyst of past records was judged to be worth too little.
 - The same day, after two discussions with Codex (GPT-6.3 Astra, xhigh): the owner chose the **operating console**, for requests with several conditions. First only "what would happen if ...", nothing is applied. This text comes first, without code.
+- 2026-12-26, before any request was written: **it is enough if the console is more convenient than the page.** That a model is needed is then not claimed.
 
 ## What the console is for
 
@@ -34,7 +35,7 @@ operated, with rules and solver as its tools. Both are reasons to try, not resul
 | :--- | :--- |
 | **After the award there is mostly nothing left to move.** On 464 to 470 of 546 days (tolerance 0.001 or 0.000001 MW) no 4-hour block is free of reserve, so two hours at 0 MW would break a commitment | trace of the `rules+qwen` run |
 | Before the 09:00 gate most of the day is open: 468 of 546 days have no FCR share, and aFRR is not yet offered | the same |
-| One trial calculation takes about 0.1 s, all 23 two-hour windows of a day 1.6 to 3.5 s; two separate one-hour parts are 253 pairs, so about 20 s. Starting the planner takes about 27 s | throwaway probe, 4 days, CPU only |
+| One trial calculation takes about 0.1 s, all 23 two-hour windows of a day 1.6 to 3.5 s; two one-hour parts are 276 pairs, so about 20 s. Starting the planner takes about 27 s | throwaway probe, 4 days, CPU only |
 | **Adding up the forecast values does not work as a cost.** Done that way, two hours at 0 MW on these four days (S2) "cost" between -37 and +139 EUR, depending on the start: some restrictions would seem to earn money | the same probe; see "What a value is". No estimate for the year |
 | The daily planner handles limits per slot, overlapping ones too, and at most one cycle. It has no "keep x MWh until y o'clock"; the older duty solver has | `scripts/agent/plant.py`, `src/copilot/solver.py` |
 | Reading a person's note on a form, Qwen was right in 13 of 18 sealed cases, the rules in 7; no unsafe proposal | [sealed results](sealed_results.md). Small, and a different task |
@@ -68,7 +69,7 @@ The first two rows call for a moment before the aFRR gate. The design choice is 
 - Everything is a forecast, not earnings. Differences below 0.5 EUR to the best window count as equal. A missing acceptance probability, which the planner counts as certain, is named.
 - Both sides use the strategy that the rules recommend for the day and the limits already known. The answer names the strategy: another one could rank the windows differently.
 
-**Still to be fixed in step 0:** slot length (15 or 60 minutes), days with 23 or 25 hours, shortest part and shortest distance between parts, the largest search.
+Slot length, days with 23 or 25 hours, parts and the largest search are fixed in [the specification of the page](console_page.md).
 
 ## How it has to be built
 
@@ -81,7 +82,7 @@ The first two rows call for a moment before the aFRR gate. The design choice is 
 
 ## The rival
 
-**A good page without a model, on the same calculations.** It has everything the console can call: power, length, several parts, allowed and excluded times, cycles, saved variants, and a table that compares them. Since a whole day takes a few seconds, this page is strong.
+**A good page without a model, on the same calculations** ([its operations](console_page.md)). It has everything the console can call: power, length, several parts, allowed and excluded times, cycles, saved variants, and a table that compares them. Since a whole day takes a few seconds, this page is strong.
 
 **The page covers a request** if a sequence of its operations gives the complete answer, without arithmetic by hand, without copying results from one calculation into the next, and without trying out many settings by hand. Changing fields and comparing saved variants is allowed.
 
@@ -95,8 +96,8 @@ Because both have the same calculations, **the expectation is that the page cove
 
 | Step | Content | Goes on if |
 | :--- | :--- | :--- |
-| 0 | **The page's operations**, the calculation catalogue and their limits as a list, committed. No code | - |
-| 1 | **The owner's requests:** 5 open and 10 hidden conversations. The reviewer compares the 5 open ones with the list | at least 2 of the 5 are in scope **and** not covered by the page. Otherwise: change the scope once, or stop |
+| 0 | **The page's operations**, the calculation catalogue and their limits as a list, committed. No code. *Done: [console_page.md](console_page.md)* | - |
+| 1 | **The owner's requests:** 5 open and 10 hidden conversations. The 5 open ones come first; the reviewer compares them with the list. The hidden ones are written after that and before any code | at least 3 of the 5 are in scope. Otherwise: change the scope once, or stop. How many the page covers is reported and no longer stops the stage (owner's decision above) |
 | 2 | **Calculation without a model:** snapshot, separate process, catalogue, the page | all checks of step 2 pass |
 | 3 | **Registered test:** Qwen's console against the page on the hidden conversations | gates below |
 | 4 | A new definition: applying a request after confirmation, connection to the daily run | only after a pass, by a decision of the owner |
@@ -139,10 +140,10 @@ The registration fixes them; until then they are a proposal.
 | Outcome | What is said |
 | :--- | :--- |
 | The owner has no such requests | No need, no console. The project is written up and closed |
-| The page covers them | The page is the result; a model is not needed for it |
+| The page covers them | Said as it is: a model is not needed for them. The console goes on as the more convenient way, by the owner's decision |
 | Qwen misses G1 or G2 | A 4B model does not carry such conversations reliably enough here. No second try on the same requests |
 | G4 fails | No further use of any kind until the isolation is repaired and tested again |
-| G1, G2 and G4 pass, G3 fails | The console passed the checks for correctness and isolation on these requests; no need for a model is shown or claimed. Step 4 does not follow from it. Keeping the console for convenience is a decision of the owner |
+| G1, G2 and G4 pass, G3 fails | The console passed the checks for correctness and isolation on these requests; no need for a model is shown or claimed. By the owner's decision it is kept as the more convenient way. Applying requests (step 4) remains a separate decision |
 | All gates pass | Worth a larger test, and step 4 may be defined |
 
 ## Not part of this stage
@@ -162,6 +163,6 @@ Applying anything; reading messages of third parties; releasing a held limit; pa
 | :--- | :--- | :--- |
 | Is this the right scope? | step 0 | yes; add "keep x MWh until y o'clock" only if the open requests need it |
 | Who is the independent reviewer? | step 0 | Codex, in a fresh session: not the developer, and another model family than Claude and Sonnet |
-| Would the console be worth keeping if it is only more convenient than the page? | step 1, before any result | if yes, this lifts only the stop in step 1. It cannot replace G3, and the need for a model is then not claimed |
+| ~~Would the console be worth keeping if it is only more convenient than the page?~~ | step 1 | **Decided 2026-12-26: yes.** This lifts only the stop in step 1. It does not replace G3: without G3 the need for a model is not claimed |
 | Language of the requests | step 1 | the one the owner would really use |
 | May the requests be published in the repository after the test? | step 1 | yes, without anything personal in them |
