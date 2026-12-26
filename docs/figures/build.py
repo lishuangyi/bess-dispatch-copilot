@@ -290,12 +290,12 @@ def limits():
     body = head("A power limit is easy to handle early and hard to handle late", "288 simulated runs for each row")
     body += legend(92, (("right", "Approved plan"), ("asked", "Escalated to a person")))
     body += split_bar(112, "Known before 09:00", (("right", 262), ("asked", 26)))
-    body += split_bar(152, "After the auction", (("right", 22), ("asked", 266)))
+    body += split_bar(152, "Known after 09:00", (("right", 22), ("asked", 266)))
     return page(
         "limits",
         "Days with a power limit",
         "Of 288 runs in which the limit is known before 09:00, 262 end with an approved plan and 26 are escalated. "
-        "Of 288 in which it becomes known after the auction, 22 end with an approved plan and 266 are escalated.",
+        "Of 288 in which it becomes known after 09:00, 22 end with an approved plan and 266 are escalated.",
         204,
         body,
     )

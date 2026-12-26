@@ -152,11 +152,11 @@ at different times:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/limits-dark.png">
-  <img src="docs/figures/limits.png" alt="Stacked bars, 288 runs each. Limit known before 09:00: 262 approved plans, 26 escalated to a person. Known after the auction: 22 approved plans, 266 escalated.">
+  <img src="docs/figures/limits.png" alt="Stacked bars, 288 runs each. Limit known before 09:00: 262 approved plans, 26 escalated to a person. Known after 09:00: 22 approved plans, 266 escalated.">
 </picture>
 
-The 26 early escalations are days on which the FCR share, fixed at 08:00, no longer fits under the limit. After the
-auction the sold reserve can no longer be changed, so most late limits need a person. Another 288 runs in which the limit
+The 26 early escalations are days on which the FCR share, fixed at 08:00, no longer fits under the limit. Once
+the offers are sent they can no longer be changed, so most late limits need a person. Another 288 runs in which the limit
 was withdrawn all ended with an approved plan. No invalid plan was ever frozen.
 This test used the rules' choices, not the Qwen brain ([details](docs/text_events_experiment.md)).
 
