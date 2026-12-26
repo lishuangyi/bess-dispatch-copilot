@@ -1,9 +1,11 @@
 # The next stage: an exception duty agent
 
 Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra, xhigh, two rounds and a check of the text). This text defines the stage; it is not a registration. Every experiment below gets its own registration
-before its code. Nothing here is coded or run.
+before its code. Steps 1 and 2 are done, see below.
 
 **Step 1 is done** (2026-12-26): [action catalogue and paper check](action_catalogue.md). The paper check is negative, so the optional experiment is dropped. The owner approved step 2 with M9 the same day.
+
+**Step 2 is done** (2026-12-26): M1 to M9 pass, see [the result](confirm_release_experiment.md#result-of-stage-1-2026-12-26). Step 3 waits for the owner.
 
 ## Owner decision
 

@@ -435,3 +435,42 @@ For M8, on the same days and with W1 to W4 as four messages: all at 08:20; one e
 - Reported without a gate: branches with a cut FCR share and the MW lost, lost aFRR offers, conflicts. No EUR figure is claimed.
 
 An error is corrected and everything is run again, with a note here.
+
+## Result of stage 1 (2026-12-26)
+
+Run with commit 50c3116, twice, with identical traces. No model and no person took part; every confirmation in the runs is simulated. All checks passed at the first registered run, so nothing had to be corrected and run again.
+
+| Check | Result |
+| :--- | :--- |
+| Expected outcomes 1 to 32 | all as registered (`tests/test_holds.py`) |
+| M1, M2, M5 on random histories | 1,500 histories each; the floor equals the second formulation at all 19 instants of every history |
+| M3, M4 (stale confirmations, role and actor) | tests pass |
+| M6 | 1,152 of 1,152 branches agree with the independent solver and with the column "Expected"; no technical error |
+| M7 | the rules arm with an empty ledger: books and all 10,062 trace records of 546 days as in phase 2; P1 of phase 3B passes (bess, rules, 90 replayed Qwen days) |
+| M8 | no stale offer or plan and nothing loosened without a confirmation, in all branches, the 144 queue branches included |
+| M9 | passes in all branches |
+
+Control: with the cut of M9 switched off in a throwaway copy, the report fails on the first day tested.
+
+Reported without a gate (24 days with 6 limits, so 144 branches per script; MW are summed over the 4-hour blocks):
+
+| Script | Ends in a plan | `fcr_conflict` at the auction | of these without a plan at noon | `commitment_undeliverable` | FCR share cut | FCR lost, MW | aFRR lost, MW |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| F, known at 07:30 | 144 | 0 | 0 | 0 | 13 | 7.4 | 238.4 |
+| U, 07:59:00 and unread at the gate | 144 | 0 | 0 | 0 | 48 | 40.8 | 159.9 |
+| H, 08:20, nobody confirms | 131 | 13 | 13 | 0 | 0 | 0 | 326.1 |
+| R, end confirmed 08:56 | 144 | 0 | 0 | 0 | 0 | 0 | 0 |
+| D, end confirmed 10:30 | 144 | 13 | 0 | 0 | 0 | 0 | 326.1 |
+| V, 08:57:30 and unread at the gate | 131 | 48 | 13 | 0 | 0 | 0 | 1,238.5 |
+| L, 09:40, after the auction | 11 | 0 | 0 | 133 | 0 | 0 | 0 |
+
+Of the 144 queue branches 112 end in a plan; the other 32 end in `fcr_conflict`.
+
+What this shows, and what it does not:
+
+- The same 144 limits end in a plan every time if they are known before the FCR gate (F), and 131 times if they arrive after it (H). The 13 branches cost 7.4 MW of FCR in all.
+- An unread message is expensive: 0 MW for the whole day takes all aFRR offers (V) or all FCR (U), whatever the message says.
+- A limit that arrives after the auction (L) still ends without a plan in 133 of 144 branches. This phase does not change that; see gap 2 of the [action catalogue](action_catalogue.md).
+- The readers were scripted and right about the form. Whether real readings are good enough, and whether a person notices wrong proposals, is the question of the later stages.
+
+Note on M7: the report of the registered run compared only the books of the chain with the empty ledger. The registered text also asks for the trace. The comparison was added afterwards (`hold_episodes empty`) and passed; the code under test was not changed.

@@ -1,6 +1,7 @@
 """Phase 3D stage 1: scripted messages on the 24 episode days (docs/confirm_release_experiment.md, the addition).
 
     python -m copilot.agent.hold_episodes run --out DIR [--days D,D] [--scripts H,R] [--shard 1/8]
+    python -m copilot.agent.hold_episodes empty --out DIR
     python -m copilot.agent.hold_episodes report DIR [--second DIR2]
 
 As phase 3B's episodes: the rules chain, and on an episode day matched branches that are not booked. The limits come as
@@ -31,11 +32,13 @@ from copilot.agent.episodes import (
     _books,
     _digests,
     _name,
+    _same_trace,
     _verdict,
     award,
     offers,
     oracle,
     read_branch,
+    semantic,
 )
 from copilot.agent.holds import Confirmation, HoldFeed, Ledger, Limit, Message, Reading
 from copilot.agent.limit_events import LimitFeed, LimitSnapshot, local
@@ -203,6 +206,30 @@ def run(a) -> None:
     summary |= dict(outcomes=dict(outcomes), wall_s=round(time.monotonic() - t0, 1))
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary))
+
+
+def empty(a) -> None:
+    """M7: the rules arm of phase 2 once more, with its injected faults and an empty ledger on every day."""
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    months = [f"{y}-{m:02d}" for y in (2025, 2026) for m in range(1, 13) if (y, m) <= (2026, 6)]
+    faults = {(f"{m}-10", "timeout"): "capacity" for m in months} | {(f"{m}-20", "derate"): 0.8 for m in months}
+    plant = PlantClient(START, END, 0.0, INFO_TIME)
+    try:
+        trace = Trace(out / "rules_trace.jsonl")
+        trace("-", "-", "start", version=VERSION, plant=plant.version)
+        feed = HoldFeed((), tuple(Ledger(dt.date.fromisoformat(d)) for d in plant.days))
+        orch = Orchestrator(RulesBrain(), plant, trace, START, faults, feed=feed)
+        for d in plant.days:
+            orch.day(d)
+        plant.call("finish", out=str(out), name="rules", keep_from=START)
+    finally:
+        plant.close()
+    rep = _books(out, "rules", PHASE2 / "arms", "rules")
+    rep["trace"] = _same_trace(semantic(trace.path), semantic(PHASE2 / "arms/rules_trace.jsonl"))
+    rep = {"pass": all(v["same"] for v in rep.values()), **rep}
+    (out / "empty.json").write_text(json.dumps(rep, indent=1, default=str))
+    print(json.dumps(rep, default=str))
 
 
 # ---------------------------------------------------------------------- report
@@ -383,11 +410,13 @@ def main() -> None:
     r.add_argument("--shard", default=None, help="i/n: every n-th episode day, written to OUT/shard-i")
     r.add_argument("--days", default=None)
     r.add_argument("--scripts", default=None)
+    e = sub.add_parser("empty")
+    e.add_argument("--out", required=True)
     q = sub.add_parser("report")
     q.add_argument("dir")
     q.add_argument("--second", default=None)
     a = ap.parse_args()
-    {"run": run, "report": report}[a.cmd](a)
+    {"run": run, "empty": empty, "report": report}[a.cmd](a)
 
 
 if __name__ == "__main__":
