@@ -100,9 +100,13 @@ exactly, without a GPU.
 ## How it works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/architecture-dark.png">
-  <img src="docs/figures/architecture.png" alt="How one trading decision is made. A snapshot of what is known goes to the Qwen model, which asks planning tools for facts. An independent validator checks its reserve offers for the aFRR auction and its plan for the day-ahead market; the plan also needs an approval. The settled day feeds the next one. A rules fallback replaces late or invalid answers. A notice reader was tested but is not connected.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/architecture-rules-qwen-dark.png">
+  <img src="docs/figures/architecture-rules-qwen.png" alt="How one trading decision is made. A snapshot of what is known goes to the Qwen model. The rules suggest a strategy to it at 08:30 and take over if its answer is late or invalid. Qwen asks planning tools for facts. An independent validator checks its reserve offers for the aFRR auction and its plan for the day-ahead market; the plan also needs an approval. The settled day feeds the next one. A notice reader was tested but is not connected.">
 </picture>
+
+The figure shows the system with `--brain rules+qwen`: **the rules are a tool of the agent.** At 08:30 they suggest a strategy.
+Qwen may follow it, or choose another one if at least one earnings comparison favours it. The run can also use Qwen without
+this advice (`--brain qwen`) or the rules without a model (`--brain rules`, the default of the command line).
 
 The model answers in two short steps. First it **investigates**: it names its concern and up to two strategies to
 compare. Then it **decides**, using only options the tools have evaluated. Every step is written to a tamper-evident log.
@@ -124,32 +128,21 @@ A **power limit** says that the battery may use only part of its power for some 
 transformer. Limits are given to a run as exact data (`--events`). The system does not read them from messages; see
 [below](#is-the-model-good-at-reading-text).
 
-### Option: the rules advise, Qwen decides
-
-With `--brain rules+qwen` the rules also work as a tool of the agent. At 08:30 they suggest a strategy. Qwen may follow it,
-or choose another one if at least one earnings comparison favours it. Everything else stays the same. This is an option,
-not the default.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/architecture-rules-qwen-dark.png">
-  <img src="docs/figures/architecture-rules-qwen.png" alt="The same system with the option rules+qwen. The rules suggest a strategy to Qwen at 08:30 and also take over if Qwen is late or its answer is invalid. Snapshot, planning tools, validator, approval and markets are unchanged.">
-</picture>
-
 ## Results
 
 ### Does it run reliably?
 
 Yes. We ran 546 consecutive delivery days (January 2025 to June 2026) without supervision, and injected 36 faults.
 
-| | Qwen brain |
-| :--- | ---: |
-| Decisions made by the model, not the fallback | 97.7 % |
-| Unsafe actions | **0** |
-| Injected faults handled as specified | 36 of 36 |
-| Market deadlines met | 100 % |
-| Days reproduced exactly from the recording | 546 of 546 |
+| | Qwen with the rules' advice | Qwen, no advice |
+| :--- | ---: | ---: |
+| Decisions made by the model, not the fallback | 92.0 % | 97.7 % |
+| Unsafe actions | **0** | **0** |
+| Injected faults handled as specified | 36 of 36 | 36 of 36 |
+| Market deadlines met | 100 % | 100 % |
+| Days reproduced exactly from the recording | 546 of 546 | 546 of 546 |
 
-The offer check and the power limits were added after this run. Days without a limit are unchanged: all 546 days of the
+The offer check and the power limits were added after the run without advice. Days without a limit are unchanged: all 546 days of the
 rules brain and of the baseline, and 90 replayed days of the Qwen brain, give the same books as before.
 
 ### Can it handle a power limit?
@@ -180,9 +173,9 @@ could not show that it earns more than they do.
 | Who decides | Net per day | Compared with the baseline (95 % interval) |
 | :--- | ---: | ---: |
 | Baseline (`bess`: always the same strategy) | 493 EUR | |
-| **Qwen, no advice** (the default) | **494 EUR** | +0.75 [-2.38, +3.53] |
+| **Qwen, no advice** | **494 EUR** | +0.75 [-2.38, +3.53] |
 | Rules only | 516 EUR | +22.32 [+15.28, +29.36] |
-| **Qwen with the rules' advice** (option) | **518 EUR** | +24.24 [+17.52, +31.24] |
+| **Qwen with the rules' advice** | **518 EUR** | +24.24 [+17.52, +31.24] |
 
 **With advice,** Qwen is 1.93 EUR per day ahead of the rules, with an interval of [-0.59, +4.78]. That meets the target we set
 before the run, to reach the rules, and no more:
@@ -194,12 +187,12 @@ before the run, to reach the rules, and no more:
   injected timeouts. There were no unsafe actions.
 
 **Without advice,** one likely reason for the weak result is our own safeguard. Qwen's first answer was often to carry
-energy overnight, which paid off in 2025. The consistency check rejected many of those answers, and the repair step turned 121 of them back into the baseline
-strategy. In 90 of these cases a consistent carry option was available.
+energy overnight, which paid off in 2025. The consistency check rejected many of those answers, and the repair step turned
+121 of them back into the baseline strategy. In 90 of these cases a consistent carry option was available.
 
 Before the long run with advice we tested its protocol on 72 recorded situations. It failed three of its four criteria,
-mostly because Qwen filled in its answer wrongly, and 65 of the 72 decisions just repeated the advice. So it is an option and
-not the default ([details and results](docs/rules_qwen_experiment.md)).
+mostly because Qwen filled in its answer wrongly, and 65 of the 72 decisions just repeated the advice
+([details and results](docs/rules_qwen_experiment.md)).
 
 ### Is the model good at reading text?
 
