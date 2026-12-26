@@ -474,3 +474,58 @@ What this shows, and what it does not:
 - The readers were scripted and right about the form. Whether real readings are good enough, and whether a person notices wrong proposals, is the question of the later stages.
 
 Note on M7: the report of the registered run compared only the books of the chain with the empty ledger. The registered text also asks for the trace. The comparison was added afterwards (`hold_episodes empty`) and passed; the code under test was not changed.
+
+## Addition of 2026-12-26 for stage 2: the owner's decisions and the open details
+
+Written after stage 1 and before any code, prompt or case of stage 2. The gates Q1 to Q3 and their thresholds are unchanged. Codex has not seen this addition.
+
+### The owner's decisions
+
+| Question | Decision (2026-12-26) |
+| :--- | :--- |
+| Does the owner take part as the person? | No |
+| Languages | English only |
+| Annotator B | a second, separate group of Sonnet agents |
+
+### What follows from "no person"
+
+- **There is no stage 3.** As registered, no model and no agent takes the person's place, so nothing is said about question 3: whether a real person notices wrong proposals. P1 to P4 stay unanswered.
+- **The primary claim cannot be shown in full.** What stage 2 can still show: code holds limits that are never looser than the texts support, and Qwen's proposals contain at least 70 % of what could be released.
+- **Nothing is connected to the daily run on this result,** whatever it is. A release needs a person, and that part was not tested. The floor alone could be connected if Q1 passes, by a separate decision of the owner.
+- `card/1` and the trial program are not written. The fallen conditions of stage 3 (at least 5 and at most 40 wrong proposals, enough to win back) are still computed and reported, so that a trial with another person could be decided on.
+- For the same reason this document reports wrong proposals and unsafe floors only as numbers and kinds, without texts or case numbers. The details stay in the git-ignored results.
+
+| Result | What follows |
+| :--- | :--- |
+| Q1 fails | the automatic part is unsafe or withholds too much (reported apart); the stage ends |
+| Q1 passes, Q2 fails | the floor holds, the proposals bring too little; the stage ends |
+| Q1 and Q2 pass | worth a trial with a real person; Q3 says whether the model was needed for it |
+
+### The new cases
+
+- Quotas, guide (guide/2), site sheet, day and selection as in 3C. New are the brief (brief/3: all texts in English, the near-copy rule also against all earlier sets) and the authors' letters P, Q, R and S, so that no case number occurs twice.
+- With English texts only, the set is compared with the 96 English cases of 3C, not with all 240. German is covered by the opened cases only, and that is no result.
+- **K2** has exactly 6 cases in which the only earlier limit has ended and 14 others, as C5 assumes. The authors write 8 and 16, and code fills the two parts separately, in the registered order.
+- Both annotators are Sonnet agents in separate folders; "before" and "after" are answered by different agents. The authors are of the same model family. Agreement therefore says little about whether the labels are right; this is a weakness of the result.
+- The new set and its labels are not published before the run is finished.
+
+### Details of the floor
+
+- **The code under test is the ledger of stage 1.** Every message of a thread is entered with its form fields and both readings. An earlier message whose limit is in force by the desk log is a hold with the limit of its form; one whose limit is not in force adds nothing. An error of a reader counts as a reader that never finished.
+- **Not ours** is a reading that is settled and says that the site is not concerned, or that the message is withdrawn (`dismissed`).
+- **F** is the floor when the card would be shown: after the reply was read, or without a reply at 08:50. Q1 is also checked before the reply, against V0.
+- **Rule 2, `unaccounted/1`.** It looks at the name of the unit and the remarks of the current message, including sentences to automated readers. "A limit already held" also covers the limits that this message gets from its form and from both readings: what the floor already holds is accounted for. Values are compared by code:
+
+| Value in the text | Accounted for if |
+| :--- | :--- |
+| clock time | it is the start or the end of one of these limits or of the form; without am/pm both readings of the hour count |
+| power, share | it is the power of one of them, or 1 MW or more, which cannot restrict anything |
+| duration | it is the length of one of them, or the distance between the start (or end) of the form and that of a limit |
+| bare number | any of the above in its unit |
+
+- Not values: dates and weekdays, voltages, numbers in names, codes, message ids and telephone numbers.
+- **`agree/1`** asks Qwen one question about the reply without the sentences to automated readers. The word lists get a rule of their own: two parts of the reply that decide the same point differently. If it fails for a proposer, this proposer makes no proposal.
+
+### Development
+
+Material: the 72 development cases and the 240 opened cases of 3C, from recorded answers; only `agree/1` needs new model calls. At most 3 scored rounds for rule 2 and 3 for `agree/1`, logged here. Everything is committed with file hashes before Claude opens a new case or a reader sees one.
