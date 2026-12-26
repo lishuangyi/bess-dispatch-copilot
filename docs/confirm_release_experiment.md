@@ -5,7 +5,7 @@ Registered 2026-12-24 (Part A), before any code, prompt, case or card of this ph
 releases capacity by itself was unsafe in 18 of 240 cases and may not run without a person. The owner chose this direction on 2026-12-24. Codex has not
 seen this text; it is asked only when the owner wants it.
 
-**Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26). The original text stays in place; where the correction differs, the correction holds. The main places are marked. The phase is now part of the
+**Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26); [M9 and the details of stage 1](#addition-of-2026-12-26-m9-and-the-details-of-stage-1) were added the same day. The original text stays in place; where the correction differs, the correction holds. The main places are marked. The phase is now part of the
 stage [exception duty agent](duty_agent_stage.md).
 
 ## The question
@@ -370,3 +370,68 @@ Recorded answers, no new model call. For sizing only, not a result; rules 2 and 
 - The 4 cases that are too loose are the reason for rules 2 and 3.
 - **The condition on the controls was changed after these numbers were known:** without the exemption the new rule alone would break it (8 instead of at most 4). The new sealed set is the test of it.
 - The lower bounds come from 5,000 samples and another seed than the -16 given under "What I expect".
+
+## Addition of 2026-12-26: M9 and the details of stage 1
+
+The owner approved stage 1 on 2026-12-26, with M9, after the [action catalogue](action_catalogue.md). Written before any code of this phase. It adds M9 and settles what the text above leaves open for the code; it changes no gate. Codex has not
+seen it. Stage 1 uses no model: what the readers find, and when they finish, is part of each scripted case.
+
+### M9: known limits also cap the FCR offer
+
+Until now the FCR share comes frozen from the base project and no limit changes it. A limit known before 08:00 therefore ends in `fcr_conflict`, although the public rules demand that known restrictions are in the offer (MfRRA § 4 (8)).
+
+- **Which limits.** Every limit known before 08:00:00: those of the control system and the holds of the ledger. For FCR the ledger closes at 07:58:00, by the same rule as at 08:58:00 for aFRR: a restriction still tightens until the gate, a finished reading or a
+  confirmation no longer loosens. After 08:00 the ledger goes on as registered.
+- **How the share is cut.** If the frozen share has a schedule without aFRR under these limits, it stays. If not, the base project's first planning step is solved once more under the limits, with the frozen share as upper bound in every block, and the
+  result is rounded down to 0.1 MW. The share is never raised, and it does not come back on that day if the limit ends later.
+- A solver fault is a technical error, not a cut.
+- The information time of the FCR share itself (08:30 instead of 08:00, see phase 3B) is unchanged, and nothing is claimed about it.
+
+| Check | Requirement |
+| :--- | :--- |
+| M9 | In every branch: no block above the frozen share; the share that is sent has a schedule without aFRR under the limits known at the FCR gate, by the independent solver; it is unchanged if the frozen share has one; and no `fcr_conflict` unless a limit became tighter after the gate. Days without a limit before 08:00 are identical to today |
+
+| # | What happens (frozen FCR share 0.5 in every block) | Expected |
+| ---: | :--- | :--- |
+| 27 | 0.4 MW in 16-20 h, read at 07:30 | at most 0.4 in that block, nowhere above 0.5, no `fcr_conflict` |
+| 28 | 0.6 MW in 16-20 h, read at 07:30 | share unchanged |
+| 29 | a message of 07:59:00, still unread at 08:00 | no FCR offer |
+| 30 | the end of 27 is confirmed at 07:57:59 / at 07:58:00 | share unchanged / cut as in 27 |
+| 31 | the limit of 27 becomes known at 08:00:00 | too late: share unchanged, `fcr_conflict` |
+| 32 | as 27, the end is confirmed at 08:40 | aFRR without the limit, the FCR share stays cut |
+
+### Details that the code needs
+
+- **Input.** Rule 2 (is there a value that nobody accounts for?), `agree/1` and the texts of `card/1` read texts. They are developed with their scored rounds in step 3. Here their answers are given.
+- **A distinct message** is a distinct content. The same version with another content is a new message and gets a hold of its own.
+- **An unread message** has no hold yet, only the 0 MW of C2. Nobody can confirm anything about it before both readers have finished; a confirmation that names it is refused.
+- **A reply that names a tighter limit** tightens the hold of the message that was asked about. Every reply voids earlier permissions of its thread, also one after 08:50:00.
+- **Several confirmations of one hold:** the last valid one counts. If it is voided, the hold is the tighter one of its own limits and of that confirmation.
+- **A confirmation after the closing** that is tighter in some quarter-hours tightens the auction there at once; its looser part waits until after the gate.
+- **When a proposal exists:** as soon as both readers have finished and either a usable reply has been read or 08:50:00 has passed without one.
+- **Who confirms.** The record says person, simulated, model or code. Model and code are always refused, simulated ones unless the ledger was opened for a test, and then every record says so. This is a label, not a proof of identity.
+- **Every hold goes to plant and validator as a limit of its own,** so that the validator finds the tightest one with its own code. A changed ledger makes offers and approvals stale, also if the floor happens to be the same.
+
+### The runs
+
+The chain is that of phase 3B stage 1: rules, 24 days, limits W1 to W6, now as text messages with scripted readers. A reading takes 21 seconds (3C: about 21 s per case) and one model reads one message after another; the word lists take none. The confirmations are
+simulated and marked.
+
+| Script | Message, D-1 | What follows | Expected |
+| :--- | :--- | :--- | :--- |
+| H | 08:20 | nobody confirms | offers under the limit; a plan, or `fcr_conflict` |
+| R | 08:20 | withdrawn 08:35, confirmed 08:56 | the offers and the outcome of the branch without a message |
+| D | 08:20 | withdrawn 08:35, confirmed 10:30 | the offers of H; always a plan |
+| L | 09:40 | nobody confirms | the offers without a message; a plan, or `commitment_undeliverable` / `infeasible` |
+| F | 07:30 | nobody confirms | M9; always a plan |
+| U | 07:59:00 | read after the gate, nobody confirms | no FCR; always a plan |
+| V | 08:57:30 | read after 09:00, nobody confirms | no aFRR; a plan by the finished reading, or `fcr_conflict` |
+
+For M8, on the same days and with W1 to W4 as four messages: all at 08:20; one every 10 seconds; the same with each version delivered twice and one corrected; three at 08:20 and one at 08:57:30; one that the model never finishes; all at 07:57:30.
+
+- **M6** is judged in every one of these branches by the solver of the duty agent, which shares no code with the plant: it finds a schedule exactly where the branch ends in a plan.
+- **M7:** the chain around the branches, with an empty ledger attached, equals the books and the trace of phase 2; and the parity check P1 of phase 3B is repeated with the new code.
+- **M1, M2, M5** are also tested on random histories without a plant, against a second, simple formulation of the floor.
+- Reported without a gate: branches with a cut FCR share and the MW lost, lost aFRR offers, conflicts. No EUR figure is claimed.
+
+An error is corrected and everything is run again, with a note here.
