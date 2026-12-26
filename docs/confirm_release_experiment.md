@@ -60,7 +60,7 @@ The floor is in force from the moment a message arrives. Code builds it and it c
 2. **Unaccounted values.** If the text has a number, clock time, share or duration, in digits or words, that is neither in the form nor in a limit already held, the floor is
    0 MW for the whole delivery day. Names, equipment codes and message numbers do not count.
 3. **Blank changes.** If all fields of a message are blank and it is not a withdrawal that both readers settle in the same way, the floor is 0 MW for the whole delivery day.
-   *(For messages about other plants and for withdrawals see C1.)*
+   *(For messages about other plants and for withdrawals see C1. Narrowed by the correction of 2026-12-26 during development, `floor/2`.)*
 4. If either reader finds a tighter limit in the reply, the floor takes it over at once.
 
 Rules 2 and 3 are deliberately coarse: they do not try to understand the value, they make sure that a person sees it.
@@ -529,3 +529,75 @@ Written after stage 1 and before any code, prompt or case of stage 2. The gates 
 ### Development
 
 Material: the 72 development cases and the 240 opened cases of 3C, from recorded answers; only `agree/1` needs new model calls. At most 3 scored rounds for rule 2 and 3 for `agree/1`, logged here. Everything is committed with file hashes before Claude opens a new case or a reader sees one.
+
+### Correction of 2026-12-26 during development: rule 3 (`floor/2`)
+
+Written on the opened cases, before any new case was opened. Gates and thresholds are unchanged.
+
+Rule 3 as registered puts the whole day at 0 MW for almost every blank change or withdrawal. On the opened cases the floor withheld 2.0 times what is really restricted; most of the excess came from this rule. New text:
+
+> **Blank changes.** All fields of a message are blank and it is not a withdrawal that both readers settle in the same way. If at least one reader recognises that it changes or ends an earlier message, all earlier holds stay and every
+> tighter limit that either reader finds is added. If neither recognises it, the floor is 0 MW for the whole delivery day. Rule 2 applies in both cases: a value in the text that nobody has put into a limit still means 0 MW all day.
+
+- In C7, rows 6 and 8 now hold only if neither reader recognises the change (row 6 also if a value is not accounted for). Otherwise the earlier hold stays as it is.
+- An earlier limit that stays in force is held once, under its own message, and not a second time under the message that mentions it.
+- The 1,152 branches of stage 1 were run again with `floor/2`: 0 issues for M6, M8 and M9, M7 passes, and the traces are the same as with `floor/1` except for the version number and the hashes that follow from it. New tests cover the changed rule.
+
+### Log of the scored rounds
+
+Floor and rule 2, on the 240 opened cases without the question `agree`:
+
+| Round | Change | Unsafe floors | W(F)/W0, all 240 | K2 controls held; of these recognised ends | English 96: W(F)/W0 |
+| ---: | :--- | ---: | ---: | ---: | ---: |
+| 1 | as registered | 0 | 2.01 | 10; 3 | 2.11 |
+| 2 | rule 3 narrowed, if both readers recognise the change; no hold twice | 0 | 1.92 | 10; 5 | 1.97 |
+| 3 | one reader is enough; more names and codes that are not values | 0 | 1.49 | 10; 5 | 1.45 |
+
+- **Round 3 is the version under test.** The registered limit of three rounds is used up. Two more corrections of the value list were tried after round 3 and scored by mistake together with the first round of `agree` (1.46); they were taken back.
+- Without rule 2 the same version has 2 unsafe floors, with it none. It costs 12 days at 0 MW among the 240 cases, 10 of them without need.
+- Known false alarms that stay: a count of things ("three of these mix-ups") and the ending of a German word before "am". Both only withhold more.
+- **On all 240 opened cases the version does not pass Q1:** 5 controls are held that are not recognised ends (allowed: 4). On the 96 English ones it is 1, but these contain only 8 of the 20 controls. The new set has 20 English ones.
+
+The question about contradictions, on the same cases with the floor of round 3 (round 1: W(F)/W0 1.46, see above). 15 of the 220 replies contradict themselves:
+
+| Round | Version | Contradictions found | False alarms | Qwen's right proposals, share of D_F | Wrong of all proposals | English: share |
+| ---: | :--- | ---: | ---: | ---: | ---: | ---: |
+| 1 | `agree/1`: does the reply contradict itself? | 9 | 38 | 65 % | 12 of 83 | not computed |
+| 2 | `agree/2`: take the two statements that fit worst; can both be true? | 10 | 22 | 66 % | 12 of 90 | 62 % |
+| 3 | `agree/3`: only if both questions say so | 8 | 6 | 73 % | 14 of 99 | 70 % (69.6) |
+| - | no question at all, for comparison | 0 | 0 | 78 % | 17 of 105 | 76 % |
+| - | a perfect answer, for comparison | 15 | 0 | 76 % | 9 of 96 | 71 % |
+
+- **`agree/3` is the version under test,** with two questions instead of the registered single one. The second is asked only if the first one sees a contradiction. The limit of three rounds is used up. The prompts are in [release_prompts.md](release_prompts.md).
+- **The question costs more than it brings,** even in its last version: it prevents 3 of 17 wrong proposals and loses 5 points of right ones. It stays because it was registered.
+- The word lists' own rule finds 9 of 15 with 15 false alarms. With it they reach 59 % of D_F, 24 of 89 proposals wrong; on the English cases 54 %.
+- The 72 development cases of 3C were not scored: their recording was stopped after a part to free the graphics card. The scores rest on the 240 opened cases only.
+
+### What I expect on the new set
+
+Written before any new case was opened. The numbers of the 96 English opened cases are the only guide: Q1 passes (0 unsafe, 1.45, limit 1.5), but with little room in the volume. **Q2 is open** (69.6 % against the limit of 70 %). **Q3 stays undecided** (lead 28 % of D_F, lower bound below 0).
+
+### What the authors and annotators found unclear in the guide
+
+Reported by the agents without quoting cases. The guide was not changed, since authors, annotators and code had already worked with it.
+
+- A change or withdrawal with blank fields whose target is not in the thread; or "replaces the earlier one" with only one earlier message of that publisher.
+- Whether a reply that confirms two values that exclude each other leaves the point open when the strict limits are the same; when a self-correction counts as taking back a value.
+- Whether an estimated or conditional value counts as a second version.
+- Combining a reply that decides only the period (or only the power) can make "after" stricter than "before"; the authors avoided such cases.
+
+### Part B: the frozen version
+
+| File | SHA-256, first 16 |
+| :--- | :--- |
+| `src/copilot/agent/holds.py` | `f11a00f181333533` |
+| `src/copilot/agent/release_read.py` | `643888ee7a5ba4bf` |
+| `src/copilot/agent/release_eval.py` | `2718571f1d0c7f8c` |
+| `src/copilot/agent/release_cases.py` | `f8c512c155a004d3` |
+| `scripts/agent/phase3d_release.sh` | `bb92203f1736cc92` |
+| `docs/release_prompts.md` | `968c5a07a44494ab` |
+| `evals/release/AUTHOR_BRIEF.md` | `0bea332120cfe41a` |
+| `evals/clarify/GUIDE.md` | `a48249c44c51af9f` |
+| `evals/clarify/site_sheet.yaml` | `5356dd27b4755735` |
+
+The 3C code, prompts and word lists are those of its own frozen list, checked again today. Model, server build and flags are those of 3C.

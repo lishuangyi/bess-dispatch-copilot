@@ -11,6 +11,7 @@ Format, quotas, caps and the selection rule are those of `clarify_cases`, which 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from collections import Counter
@@ -115,6 +116,16 @@ def select(cases: list[Case], a: dict, b: dict, nid: dict[str, str]) -> dict:
     chosen = [c for c in cases if c.id in set(out["chosen"])]
     out["k2_ended"] = sum(ended(c) for c in chosen)
     return out
+
+
+def check_seal(seal: Path = SEAL) -> list[str]:
+    """What is missing or changed among the files that a seal lists."""
+    if not seal.exists():
+        return [f"{seal.relative_to(ROOT)} is missing"]
+    rows = (line.split(maxsplit=1) for line in seal.read_text(encoding="utf-8").splitlines())
+    good = {n for h, n in rows if (ROOT / n).exists() and hashlib.sha256((ROOT / n).read_bytes()).hexdigest() == h}
+    names = [line.split(maxsplit=1)[1] for line in seal.read_text(encoding="utf-8").splitlines()]
+    return [f"{n} is missing or changed since sealing" for n in names if n not in good]
 
 
 def write(path: Path, split: str, cases: list[Case]) -> None:

@@ -1,4 +1,4 @@
-"""Phase 3D: the ledger of holds, floor/1 (docs/confirm_release_experiment.md, the correction and the addition).
+"""Phase 3D: the ledger of holds, floor/2 (docs/confirm_release_experiment.md, the correction and the addition).
 
 A hold is the restriction from one version of one message. Code sets it, and by itself it only gets tighter; it becomes
 looser or ends only when a person who may set limits confirms it. The ledger is a log that is only added to. What holds
@@ -20,7 +20,7 @@ from copilot.hashing import sha256_obj
 from copilot.schemas import AssetStatusPayload, Event
 from copilot.settings import SiteSettings
 
-VERSION = "floor/1"
+VERSION = "floor/2"  # rule 3 narrowed on 2026-12-26
 RATED_MW = 1.0
 QUARTER = dt.timedelta(minutes=15)
 # (the ledger closes, the gate) on D-1: in between an entry can only tighten what is offered
@@ -50,6 +50,7 @@ class Reading:
     limits: tuple[Limit, ...] = ()  # of this message itself
     withdraws: tuple[str, ...] = ()  # the message only ends these earlier ones (their refs)
     earlier: tuple[tuple[str, tuple[Limit, ...]], ...] = ()  # what is left of earlier messages: evidence, never applied
+    changes: bool = False  # the message is read as only changing or ending an earlier one
 
 
 @dataclass(frozen=True)
@@ -190,6 +191,8 @@ class Ledger:
             return self.zero
         if m.blank and m.model.withdraws and set(m.model.withdraws) == set(m.words.withdraws):
             return self.free  # the end of the earlier hold is a proposal
+        if m.blank and (m.model.changes or m.words.changes):  # rule 3, second version: values are left to rule 2
+            return tightest(self.caps(m.model.limits), self.caps(m.words.limits))
         if m.blank:  # rule 3
             return self.zero
         a, b = m.start or self.start, m.stop or self.end

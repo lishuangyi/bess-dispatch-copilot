@@ -94,6 +94,19 @@ def test_06_blank_fields_and_a_change_in_the_text():
     assert ledger(msg(mw=None, model=Reading(limits=lim(0.6)))).floor(at("08:59")) == ZERO
 
 
+def test_06_rule_3_since_floor_2():
+    """One reader that sees a change of an earlier message is enough; the earlier hold stays, rule 2 still counts."""
+    a, change = msg(), Reading(limits=lim(0.4), changes=True)
+    for model, words in ((change, Reading()), (Reading(), change)):
+        b = msg(mw=None, t="08:30", read="08:31", version=2, model=model, words=words)
+        assert ledger(a, b).floor(at("08:59")) == cap(0.4)
+        assert ledger(a, replace(b, unaccounted=True)).floor(at("08:59")) == ZERO
+    ends = Reading(withdraws=(a.ref,), changes=True)
+    led = ledger(a, withdrawal(a, words=Reading()), msg("B", None, model=ends, words=Reading()))
+    assert led.floor(at("08:59")) == ZERO  # the first one still has no reader that says "changes"
+    assert ledger(a, msg("B", None, model=ends, words=Reading())).floor(at("08:59")) == cap(0.6)
+
+
 def test_07_a_withdrawal_is_only_a_proposal():
     a = msg()
     led = ledger(a, withdrawal(a))
@@ -455,7 +468,13 @@ def history(seed, confirmations=True):
                 led.add(replace(m, at=at(CLOCKS[k]), model_at=at(r.choice(later))))
                 continue
             readings = [
-                Reading(r.random() > 0.2, some_limits(r), tuple(refs[:1]) if r.random() < 0.4 else ()) for _ in range(2)
+                Reading(
+                    r.random() > 0.2,
+                    some_limits(r),
+                    tuple(refs[:1]) if r.random() < 0.4 else (),
+                    changes=r.random() < 0.3,
+                )
+                for _ in range(2)
             ]
             if r.random() < 0.6:
                 readings[1] = readings[0]
