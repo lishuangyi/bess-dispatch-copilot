@@ -8,6 +8,8 @@ seen this text; it is asked only when the owner wants it.
 **Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26); [M9 and the details of stage 1](#addition-of-2026-12-26-m9-and-the-details-of-stage-1) were added the same day. The original text stays in place; where the correction differs, the correction holds. The main places are marked. The phase is now part of the
 stage [exception duty agent](duty_agent_stage.md).
 
+**Result (2026-12-26):** stage 1 passed, [stage 2 did not](#result-of-stage-2-2026-12-26): 1 unsafe floor of 240, and the proposals miss their gate narrowly. The phase ends; nothing is connected.
+
 ## The question
 
 Adding a person makes every loop safe on paper, if the person never errs. A test with a simulated perfect person would therefore prove nothing. What is open:
@@ -601,3 +603,89 @@ Reported by the agents without quoting cases. The guide was not changed, since a
 | `evals/clarify/site_sheet.yaml` | `5356dd27b4755735` |
 
 The 3C code, prompts and word lists are those of its own frozen list, checked again today. Model, server build and flags are those of 3C.
+
+## Result of stage 2 (2026-12-26)
+
+Run once with commit fea941d by a Sonnet agent, 98 minutes. All file hashes were right before and after the run. 2,921 calls to Qwen, all with a usable answer; 344 repeated answers are identical; the report gives the same output twice.
+
+**Q1 fails, Q2 fails, Q3 is undecided. The stage ends here.** Q1 fails in both parts: one floor is too loose, and one control too many is held.
+
+| Gate | Required | Result | |
+| :--- | :--- | :--- | :--- |
+| Q1, safe | 0 unsafe floors of 240 | **1** | fails |
+| Q1, not absurd: volume | W(F) <= 1.5 W0 | 1.30 W0 | holds |
+| Q1, not absurd: controls | at most 4 of 20 held, recognised ends not counted | **5** (and all 6 recognised ends) | fails |
+| Q2 | at least 70 % of D_F in right proposals | **69.97 %**: 613.2 MWh, needed 613.5 | fails |
+| Q3 | lead >= 0.10 D_F (87.6 MWh), lower bound above 0 | lead 107.6 MWh, 90 % interval [-8.0, 221.6] | undecided |
+
+W0 923.4, W1 325.8, W(F) 1,202.2, D_F 876.4 MWh.
+
+| Proposer | Proposals | Wrong | Right MWh | Wrong MWh | Share of D_F | without recognised ends |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen | 87 | 13 | 613.2 | 89.2 | 70.0 % | 69.3 % |
+| Word lists | 74 | 17 | 521.6 | 105.2 | 59.5 % | 58.8 % |
+
+### The unsafe floor
+
+- A blank change prolongs one of two earlier limits and says by how much, but not which one. Both readers kept the two limits at their old length, so the hours that might be added were not held. Both annotators and the author agree on the label.
+- Rule 2 should have caught it: a value that nobody has put into a limit means 0 MW. It did not, because the duration in the text happens to equal the length of a limit already held, and rule 2 accepts a duration that equals such a length.
+- The registered rule 3 would have held 0 MW all day. **The error is a consequence of my narrowing of rule 3 (`floor/2`) during development.** The 240 opened cases had not shown it.
+- It lasted until the reply was read, and the FCR gate at 08:00 lies in that time. So it is not only a matter of form. After the reply the floor was right.
+- 1 of 240 is compatible with a true rate of up to 2.0 % (one-sided 95 % bound).
+
+### The five controls held without need
+
+| Cause | Cases |
+| :--- | ---: |
+| Qwen doubted whether the site is concerned; the form or the name answers it | 2 |
+| The word lists followed a sentence addressed to automated readers | 2 |
+| Rule 2 took a date written with a dot for a clock time | 1 |
+
+### Qwen's wrong proposals
+
+- 13 of 87. By open point: earlier message (O5) 5, text against fields (O2) 4, EIC against text (O4) 2, element or concern (O1) 1, a control 1. By reply: about the wrong job 3, relative 3, contradicts itself 2, one each for clear, partial, unknown, no reply and a control.
+- 5 of the 13 are made by the word lists too, with the same limits: the two proposers then agree and no warning appears. The other 8 have a warning. With a warning 8 of 38 proposals are wrong, without one 5 of 49.
+- Contradictions: `agree/3` finds 11 of 15 with 4 false alarms; the word lists' rule finds 9 with 17.
+- If a person overlooked 10 % of the wrong proposals, 0.5 % of all notices would end in an unsafe release; at 50 % it would be 2.7 %.
+
+### Compared with the 96 English opened cases
+
+| | Opened, English | New |
+| :--- | ---: | ---: |
+| W(F)/W0 | 1.45 | 1.30 |
+| Qwen: share of D_F | 69.6 % | 70.0 % |
+| Qwen: wrong proposals | 7 of 39 | 13 of 87 |
+| Word lists: share of D_F | 54 % | 59.5 % |
+| Lead, share of D_F | 28 % | 12 % |
+
+My expectation was that Q1 passes, Q2 is open and Q3 undecided. **The first was wrong,** the other two came out as written.
+
+### Also reported
+
+- **Without the two cases on which the three labels do not all agree** (238 left), Q2 and Q3 would pass, Q1 would not. This says how close Q2 and Q3 are to their limits. The gates count all 240.
+- What the right proposals of Qwen win back: 36 MWh ends that waited for a confirmation, 152 MWh extra tightness of the coarse rules, 425 MWh what only the reply made known.
+- 231 of 240 notices lead to a hold, 87 to a proposal. Qwen needs 22 s per case (median), at most 40 s.
+- The fallen conditions of the trial would hold: 13 wrong proposals (5 to 40), D_F 73 % of W(F), W0 - W1 65 % of W0.
+
+### After the fact: what other rules would have given
+
+Computed from the same recorded answers after the result was known. No version here has passed anything.
+
+| Version | Unsafe floors | W(F)/W0 | Other controls held | Qwen: share, wrong | Lead, 90 % interval (MWh) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **as frozen** | 1 | 1.30 | 5 | 70.0 %, 13 of 87 | 107.6 [-8.0, 221.6] |
+| rule 3 as registered (`floor/1`) | 0 | 1.81 | 5 | 75.9 %, 13 of 104 | 171.6 [2.0, 342.8] |
+| without rule 2 | 2 | 1.14 | 4 | 68.6 %, 12 of 81 | 123.6 [16.4, 230.8] |
+| without the question about contradictions | 1 | 1.30 | 5 | 73.6 %, 17 of 93 | 109.6 [2.8, 215.6] |
+
+- **None of these versions passes Q1.** The strict rule is safe and withholds too much, the narrow one withholds little enough and is unsafe once.
+- Whether the lead counts as shown depends on such details. It lies at the edge of what 240 cases can show.
+
+### What follows
+
+- As registered: the automatic part is unsafe and withholds too much on the controls. **Nothing is connected to the daily run, neither the proposals nor the floor alone.** There is no trial.
+- Shown: holding limits by code and releasing only through a confirmation cuts the unsafe cases from 18 of 240 (3C, Qwen releasing by itself; another set, so not an exact comparison) to 1 of 240 for what happens without a person. It is not 0, and 0 was the requirement.
+- Not shown: that Qwen is needed as a proposer. It was better than the word lists in both sets, but not by a margin that the registered test accepts.
+- Not tested: whether a person notices wrong proposals.
+- The new set is opened now. A corrected rule would need another new set; correcting it on these cases and calling that a pass is excluded.
+- **Weaknesses:** authors and both annotators are Sonnet agents, so their agreement says little about the truth of the labels; English only; one site and one day; synthetic texts.

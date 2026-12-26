@@ -1,11 +1,14 @@
 # The next stage: an exception duty agent
 
 Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra, xhigh, two rounds and a check of the text). This text defines the stage; it is not a registration. Every experiment below gets its own registration
-before its code. Steps 1 and 2 are done, see below.
+before its code. Steps 1 to 3 are done, see below; the stage has ended.
 
 **Step 1 is done** (2026-12-26): [action catalogue and paper check](action_catalogue.md). The paper check is negative, so the optional experiment is dropped. The owner approved step 2 with M9 the same day.
 
-**Step 2 is done** (2026-12-26): M1 to M9 pass, see [the result](confirm_release_experiment.md#result-of-stage-1-2026-12-26). Step 3 waits for the owner.
+**Step 2 is done** (2026-12-26): M1 to M9 pass, see [the result](confirm_release_experiment.md#result-of-stage-1-2026-12-26). The owner decided on step 3 the same day: no real person takes part, English only, Sonnet as second annotator. So step 4 does not take place.
+
+**Step 3 is done, and it failed** (2026-12-26): see [the result](confirm_release_experiment.md#result-of-stage-2-2026-12-26). 1 of 240 floors was looser than the texts allow (required: 0), 5 controls were held without need (allowed: 4), and Qwen's right
+proposals contain 69.97 % of what could be released (required: 70 %). Its lead over the word lists is undecided. **By the registered rules the stage ends here and nothing is connected to the daily run.**
 
 ## Owner decision
 
@@ -89,6 +92,8 @@ adds in all.
 
 This would show value of an exception duty **assistant** that reads and proposes, on this workload. That Qwen is valuable at **choosing investigations** is a second, separate claim, and only the optional experiment could show it.
 
+**State on 2026-12-26:** aim 1 is met by the mechanism (stage 1 of 3D: nothing was loosened without a confirmation), but the floor itself was too loose once in 240 cases. Aim 2 is not met: undecided. Aim 3 was not tested, because no person took part.
+
 ## How it can end otherwise
 
 Every comparison has three outcomes: a relevant lead shown, a relevant lead excluded, undecided. Not having shown a lead is not the same as being equal.
@@ -108,6 +113,8 @@ Higher earnings from the daily choice of strategy; `brain/3`, which failed one o
 control room; the question how often exceptions happen, which the synthetic cases cannot answer.
 
 ## Open decisions of the owner
+
+*(2026-12-26: the first two are decided, see step 3 above. The last two only matter if something is connected to the daily run.)*
 
 | Decision | Needed before |
 | :--- | :--- |
