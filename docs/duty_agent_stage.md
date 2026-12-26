@@ -3,6 +3,8 @@
 Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra, xhigh, two rounds and a check of the text). This text defines the stage; it is not a registration. Every experiment below gets its own registration
 before its code. Nothing here is coded or run.
 
+**Step 1 is done** (2026-12-26): [action catalogue and paper check](action_catalogue.md). The paper check is negative, so the optional experiment is dropped. The owner has not yet approved the scope of step 2.
+
 ## Owner decision
 
 - 2026-12-25: the rules are a tool of the agent. First keep the earnings level with the rules, then make the agent valuable.
@@ -45,12 +47,20 @@ hand it to a person, before a commitment is made that cannot be taken back.
 | 3 | 3D, stage 2: floor and proposals on a new sealed set, Qwen against word lists | Q1 and Q2 pass, enough can be won back, at most 40 wrong proposals. With fewer than 5, P1 cannot pass |
 | 4 | 3D, stage 3: a real person works with the cards | reported, end of the stage |
 
-**Optional, only if the paper check finds enough:** an experiment on Qwen's choice of checks, with its own registration.
+**Optional, only if the paper check finds enough:** an experiment on Qwen's choice of checks, with its own registration. *(Dropped on 2026-12-26: it did not.)*
 
 **Postponed until a part has shown its value:** the connection to the daily run, a long run of the whole system, larger tests with many messages at once, and booking the cost of a commitment that cannot be met. A booked chain of days
 stops today at such a commitment. A later test therefore uses an ordinary chain for the accounts and separate matched branches for exceptions.
 
 ### Step 1: what can a person do, and does looking things up matter?
+
+**Result of 2026-12-26** ([full text](action_catalogue.md)); the specification below is unchanged.
+
+- **Paper check: none of eight families clearly meets the three conditions, one in part, three were required.** The experiment on Qwen's choice of checks is dropped. This is a statement about this workload; whether Qwen could choose well stays untested.
+- **Known restrictions must be in the offer** by the public rules, and offering what one should have known to be undeliverable counts as a gross breach. This supports the floor of 3D.
+- **Gap 1:** a limit known before 08:00 never reaches the FCR offer. Proposal: add it to step 2 as M9. Open, for the owner.
+- **Gap 2:** after the award aFRR can be taken back until 25 minutes before each quarter-hour, and the first cost is the payment for the missing part. The system does not know this action. Proposal: leave it for the connection to the daily run. The cost of a
+  commitment that cannot be met, called unknown so far, has a rule.
 
 **The catalogue**, short, with one row per action: phase (before the offers, after sending, after the award, after the freeze); who may do it; what evidence it needs; latest useful start and how long it takes; effect on power, reserve and
 stored energy; cost: known, bounded or unknown; what happens if it fails or nobody answers; how success is checked. It starts from what the system already knows ([exception node](exception.md), [escalations](escalations.md)). Replacement capacity from others, outside
@@ -99,6 +109,7 @@ control room; the question how often exceptions happen, which the synthetic case
 
 | Decision | Needed before |
 | :--- | :--- |
+| Scope of step 2: as registered, or with M9 (known limits also cap the FCR offer)? Claude suggests with M9 | the code of step 2 |
 | Take part as the person in step 4 (up to 96 cards, about two hours)? Which of German and English without help? | step 3, because it changes the cases |
 | Second annotator: Sonnet (default) or Codex | step 3 |
 | Must a real person approve every plan on a day with an exception, or only release limits? | the connection to the daily run |
