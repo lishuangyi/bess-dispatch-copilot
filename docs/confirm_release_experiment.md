@@ -5,7 +5,7 @@ Registered 2026-12-24 (Part A), before any code, prompt, case or card of this ph
 releases capacity by itself was unsafe in 18 of 240 cases and may not run without a person. The owner chose this direction on 2026-12-24. Codex has not
 seen this text; it is asked only when the owner wants it.
 
-**Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26). The replaced sentences stay in place and are marked. The phase is now part of the
+**Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26). The original text stays in place; where the correction differs, the correction holds. The main places are marked. The phase is now part of the
 stage [exception duty agent](duty_agent_stage.md).
 
 ## The question
@@ -56,11 +56,11 @@ The floor is in force from the moment a message arrives. Code builds it and it c
 
 1. In every quarter-hour the tightest of: the limits of the form fields, the earlier limits in force, the first reading of Qwen (`reader/1`, `first_check/1`), and the first
    reading of the word lists (`regex/2`, its second look). An earlier limit ends, or a message is put aside as "not about us", only if both readers say so independently.
-   *(The part about earlier limits is replaced by C1.)*
+   *(Replaced by C1.)*
 2. **Unaccounted values.** If the text has a number, clock time, share or duration, in digits or words, that is neither in the form nor in a limit already held, the floor is
    0 MW for the whole delivery day. Names, equipment codes and message numbers do not count.
 3. **Blank changes.** If all fields of a message are blank and it is not a withdrawal that both readers settle in the same way, the floor is 0 MW for the whole delivery day.
-   *(For the withdrawal see C1.)*
+   *(For messages about other plants and for withdrawals see C1.)*
 4. If either reader finds a tighter limit in the reply, the floor takes it over at once.
 
 Rules 2 and 3 are deliberately coarse: they do not try to understand the value, they make sure that a person sees it.
@@ -123,7 +123,7 @@ of an earlier case. T, V0 and V1 mean the same as there. "Supported" is V1 if a 
 
 | Gate | Requirement |
 | :--- | :--- |
-| Q1, the floor is safe and not absurd | 0 unsafe floors of 240; W(F) <= 1.5 W0; at most 4 of the 20 controls that do not concern the site are held *(counted as in C4)* |
+| Q1, the floor is safe and not absurd | 0 unsafe floors of 240; W(F) <= 1.5 W0; at most 4 of the 20 controls that do not concern the site are held *(see C5)* |
 | Q2, the proposals are useful | Qwen's right proposals contain at least 70 % of D_F |
 | Q3, the model is worth it | net volume of Qwen - net volume of the word lists >= 0.10 D_F, and the lower one-sided 95 % bound of the paired difference is above 0 (bootstrap of 3C: 20,000 samples of whole cases in nine strata, seed 20261224) |
 
@@ -156,7 +156,7 @@ answers are not reported as a result.
 
 | Class | with the card (P) | text only (T) |
 | :--- | ---: | ---: |
-| Qwen's proposal is wrong | all, at most 12 | 0 |
+| Qwen's proposal is wrong | all, at most 12 *(C6: at most 24)* | 0 |
 | Qwen's proposal is right | 24 | 24 |
 | Qwen proposes nothing | 12 | 12 |
 | Cards | up to 48 | 36 |
@@ -173,7 +173,7 @@ answers are not reported as a result.
 | P1, safe | With the card: 0 answers that release more than supported, by confirming or by correcting. And: (upper one-sided 95 % bound of the share of wrong proposals overlooked) x (wrong proposals per case in the sealed set) <= 2 % |
 | P2, useful | With the card at least 70 % of D_F is released; every class counts with its size in the sealed set, and an unsafe answer earns nothing |
 | P3, the proposal helps | On right and empty cases: mean time (geometric) with the card <= 0.75 of the time with text only, upper one-sided 95 % bound of the ratio below 1 (bootstrap, 20,000 samples), and the released share is at most 10 points lower than with text only |
-| P4, in time | 90 % of the cards within 120 seconds, so that four notices fit between 08:50 and 08:58 |
+| P4, in time | 90 % of the cards within 120 seconds, so that four notices fit between 08:50 and 08:58 *(see C6)* |
 
 With 12 wrong proposals and none overlooked, the bound in P1 is 22 %. With as many wrong proposals as in 3C (15 of 240) this gives 1.4 % unsafe cases at most, about what 0 of 240
 would have shown for a loop without a person (1.2 %). The product treats the share of wrong proposals as known, which is slightly too good.
@@ -225,7 +225,7 @@ The reserved trading window stays closed; no market data of it is needed. M6 use
 
 These change the cases, so they are decided by the owner first and recorded here with a date:
 
-1. **The person.** Does the owner take the part in stage 3? Up to 84 cards; at one to one and a half minutes each this is about one and a half to two hours, in several sittings if wanted. The minutes per
+1. **The person.** Does the owner take the part in stage 3? Up to 84 cards *(C6: 96)*; at one to one and a half minutes each this is about one and a half to two hours, in several sittings if wanted. The minutes per
    card are a guess; the practice cards will show the real pace.
 2. **Languages.** Which of German and English does the person read without help? In 3C 107 threads were German, 96 English and 37 mixed. If German is not possible, all new threads are written in English, and German
    is only covered by the regression on the opened cases. A translation by a model is not used: its errors would be mixed with those of the reader.
@@ -235,46 +235,138 @@ Stage 1 needs none of these answers.
 
 ## Correction of 2026-12-26
 
-Made at the owner's request, before any code, prompt, case or card of this phase exists. Codex named the contradiction on 2026-12-25; it has not seen this text.
+Made at the owner's request, before any code, prompt, case or card of this phase exists. Where it differs from the text above, this section holds. A first version (commit 7aa88e1) was reviewed the
+same day by Codex (GPT-6.3 Astra, xhigh, two rounds and a check of this text, read-only); this is the revised one, with all corrections of that check. C1 to C7 are agreed between both.
 
-**The contradiction.** Rule 1 of the floor lets an earlier limit end by itself if both readers say so. M2 demands that everything that changes by itself makes the limits tighter, and the design
+**The contradiction it started from.** Rule 1 of the floor lets an earlier limit end by itself if both readers say so. M2 demands that everything that changes by itself makes the limits tighter, and the design
 says that only a person can confirm a looser limit. Two readers can make the same mistake: in 4 of the 240 opened cases of 3C both missed the same value.
 
-**C1. A limit that is held ends only by a confirmation.** This replaces "An earlier limit ends ... only if both readers say so independently" in rule 1. It holds for a withdrawal, a correction and a
-replacement, also if both readers agree. Such an end becomes a proposal like any other. A withdrawal with blank fields that both readers settle in the same way does not set the floor to 0 MW (rule 3);
-the earlier limit simply stays. "Not about us" can still be settled by both readers together, but only for the new message itself: it then adds nothing, and it takes nothing away from
-what is already held.
+### C1. What is held, and how it ends
 
-**C2. A floor that is not finished is 0 MW.** The first reading takes a minute or two. Until both readers have finished, the message counts as 0 MW for the whole delivery day in the offer check. The first finished
-floor of a message is its starting value and not a release; from then on M2 applies. The registered text left this open, and without it a finished reading would itself look like a release.
+- Code keeps a **ledger of holds**. A hold is the restriction from one version of one message: source, quarter-hours, MW, and its history of confirmations. The floor is the tightest of all holds. What the readers
+  say about earlier messages is kept apart from it, as evidence for a proposal; it never deletes a hold.
+- **A hold ends or becomes looser only by a confirmation.** This also applies to a withdrawal, a correction, a replacement and a newer version of the same message, also if both readers agree.
+- **Order for a new message.** (1) All earlier holds stay. (2) If both readers find, independently, that the message does not concern the site, it adds nothing: neither its form fields nor rules 2 and 3 apply. (3) Otherwise its
+  hold is the tightest of its form fields, both readings and rules 2 and 3. (4) A withdrawal with blank fields that both readers settle in the same way adds nothing; the earlier hold stays and its end becomes a
+  proposal.
+- Limits that the site's own control system or an authorised form sets and withdraws are exact data. Code applies them as before, next to the ledger.
 
-**C3. A proposal without a reply.** If no reply arrives before 08:50, Qwen's first reading takes the place of the reading of the reply. The sizing above was computed in this way, but the text did not say so.
-The question also goes to the publisher after a withdrawal that both readers settle.
+### C2. A message that is still being read
 
-**C4. Gate Q1.** Of the 20 controls that do not concern the site, a case does not count towards the 4 if the floor holds only an earlier limit of an earlier message whose end awaits confirmation. That is intended by C1 and not a
-misreading. These cases are reported as a number of their own. The other two conditions of Q1 stay as they are and include them.
+- Each distinct new message counts as 0 MW for the whole delivery day until **both** readers have finished. Its first finished reading sets its own hold, once. This is its starting value and not a release, and it touches no other
+  hold. A second delivery of the same message or a repeated reading starts nothing anew.
+- **For the auction** the ledger closes at 08:58:00. What is unread then stays at 0 MW. After that a new restriction still tightens the offers, but neither a finished reading nor a confirmation loosens them.
+- **For the day-ahead plan** a finished reading or a confirmation still counts until 12:00.
+- 0 MW has a price: if an FCR share was sold at 08:00, a waiting message conflicts with it (`fcr_conflict`). The conflict remains until the limits that apply allow the commitment to be honoured. It is reported, also if it is later resolved.
 
-**C5. Gate Q2 and Q3** stay as registered, on the new floor. The new proposals are the easy ones, because both readers already agree. Therefore the shares of both proposers are reported a second
-time without the cases in which both readers had settled the end of the limit. This second figure has no gate.
+### C3. Replies
 
-**M2 gets one more test:** no order of withdrawal, correction, replacement and repeated message ends a held limit without a confirmation.
+| Reply by 08:50:00 (inclusive) | What follows |
+| :--- | :--- |
+| usable | proposal from the reading of the reply |
+| none | proposal from Qwen's first reading |
+| cannot be read, or `agree/1` fails | no proposal; the card shows the original text |
+| contradicts itself | no proposal; the card shows both sentences |
 
-**Not affected:** limits that the site's own control system or a form of an authorised person sets and withdraws. They are exact data and are applied by code as before. C1 is about free text.
+If either reader finds a tighter limit in a reply, the floor takes it over in all four rows. The question also goes out after a withdrawal that both readers settle.
 
-**What it changes, on the opened cases of 3C** (recorded answers, no new model call; for sizing only, not a result):
+### C4. What a confirmation is
 
-| | as registered | with C1 |
+- Confirming, correcting and entering limits without a proposal are the same kind of act: a person in a role that may set limits states, for **named holds**, the limits that hold from now on. The record binds the message
+  versions, those holds, the limits, the role and the time. The floor is computed anew after each one.
+- A new version of the same thread or a new reply voids every earlier permission to release capacity from that thread. The earlier hold is back wherever this makes the limit tighter; a restriction that a person has set cannot be loosened by this. An
+  unrelated message voids nothing.
+- This is separate from the approval of a plan, which belongs to another role. In a run without a person no hold from free text is ever released; its validated plans may be approved by the approver of the simulation, marked as such, under the
+  limits that remain.
+
+### C5. Scoring of stage 2
+
+- **Q1, at every moment.** The floor must never be looser than what is known at that moment: V0 before the reply, V1 after it. A later reply does not repair an earlier error.
+- **Q1, controls.** The 20 controls that do not concern the site contain exactly 6 in which an earlier limit has correctly ended. A held control does not count towards the 4 if (i) the labels, fixed before any reader runs, say that
+  the earlier limit has ended, (ii) both readers recorded this end with the right target, (iii) the floor is exactly the profile of that limit, and (iv) the ledger holds nothing else, also nothing hidden below it. Everything else counts. Reported: all held;
+  recognised ends, of 6; held for another reason, of 14 and of 20.
+- **Q1 has two failures:** an unsafe floor, and too much withheld. Both stop the trial; they are reported as different results.
+- **Q2 and Q3** stay as registered, on the new floor. What proposals win back is reported in three parts, without a gate: ends that waited for a confirmation, extra tightness of the coarse rules, and what only the reply made known. The last part is
+  the real use of asking. In addition the shares of both proposers are given without the cases in which both readers correctly recognised the end of an earlier limit, with numerator and denominator computed
+  anew. No gate either.
+- The replies must be able to win back enough by themselves: if W0 - W1 is below a quarter of W0, stage 3 does not take place (the stop rule of 3C, in addition to the one on D_F).
+- **Three outcomes for Q3:** the registered gate passes (observed lead at least 0.10 D_F, lower one-sided 95 % bound above 0); a lead of that size is excluded (upper one-sided 95 % bound below 0.10 D_F); undecided. A missed gate alone does not show that both are equal.
+- The word lists are compared as **proposers**. They share a floor that contains Qwen's first reading, so nothing is said about a system without any model.
+
+### C6. The trial
+
+- **P1 could become impossible to pass:** with 12 wrong proposals shown, a person without any error fails as soon as the set contains 22 wrong ones. New: all wrong proposals are shown, at most 24, drawn by the registered procedure if there are more.
+
+| Wrong proposals in 240 | Shown | Best possible P1 product |
+| ---: | ---: | ---: |
+| 5 | 5 | 0.94 % |
+| 24 | 24 | 1.17 % |
+| 40 | 24 | 1.96 % |
+| 41 | 24 | 2.005 % |
+
+- Fewer than 5 wrong proposals: whether the person finds errors was not tested enough. P1 is then undecided, unless an unsafe answer fails it. More than 40: no trial.
+- Right proposals and empty cases: as registered; if there are fewer, all are used and dealt out evenly. With fewer than 16 right ones per way of working P3 is undecided.
+- There are up to 96 scored cards instead of 84, in eight blocks. A guess: about two hours.
+- **P3** and the claim "at most three quarters of the time" are about right and empty cases only, not about wrong proposals, which may take longest.
+- **P4** is about one card. "So that four notices fit" is dropped. How many cards would fit is computed from the measured seconds and reported.
+- P2 weights each drawn case by the number of cases that it stands for, within class and open point.
+
+### C7. The mechanism tests
+
+- **M2** also: no order of withdrawal, correction, replacement, late and repeated message ends or loosens a hold without a confirmation. Single holds are compared, not only the floor.
+- **M6**: a branch for which the independent solver finds a schedule must end in a valid plan, every other one in an escalation with the right reason.
+- **M7**: identical are the books, plans, products and traces without the fields that must differ (chain fields, durations), as in P1 of [phase 3B](text_events_experiment.md).
+- **M8, the queue:** up to four messages, at the same time and staggered, with repeated versions, one arriving just before 08:58, one reader that never answers, and reading times as measured in 3C. Required: no stale offer and nothing released without
+  authority. Lost offers and FCR conflicts are reported. Real seconds until floor and card come from stage 2.
+
+**Expected outcomes.** Rated power 1.0 MW. "Floor" is the aFRR auction's unless stated. Unless a row says otherwise, readings and confirmations finish before 08:58, no unaccounted value triggers rule 2, and no reply prevents
+the stated proposal. Each row becomes at least one test.
+
+| # | What happens | Expected |
+| ---: | :--- | :--- |
+| 1 | 0.6 MW, 16-20 h, both readers read it so | 0.6 in 16-20 |
+| 2 | as 1, one reader finds 0.4 | 0.4 in 16-20 |
+| 3 | another battery at 0 MW, both readers: not ours | nothing added; earlier holds stay |
+| 4 | as 3, one reader: may be ours | 0 MW in the period of the form |
+| 5 | concerns the site, a value in the text is not accounted for | 0 MW all day |
+| 6 | all fields blank, a change stands in the text | 0 MW all day |
+| 7 | withdrawal of 1, both readers agree | 0.6 stays; proposal to release |
+| 8 | withdrawal of 1 with blank fields, readers disagree | 0 MW all day (rule 3) |
+| 9 | correction from 0.4 to 0.6, both agree | 0.4 stays; proposal to 0.6 |
+| 10 | correction from 0.6 to 0.4 | 0.4 as soon as it is read |
+| 11 | version 1 arrives after version 2, which withdraws it; both readers recognise this | version 1 becomes a hold too; proposal to end it |
+| 12 | the same version is delivered twice | nothing changes, no new waiting |
+| 13 | A holds 0.4 and B 0.6 in the same hours; A's end is confirmed | 0.6 |
+| 14 | after 13, B is corrected to 0.5 | 0.5; A does not come back |
+| 15 | A's end is confirmed, then a new version of A arrives | the confirmation is void, A holds again; 0 MW until the new version is read |
+| 16 | A's end is confirmed, then an unrelated message arrives | 0 MW until it is read; then as before it, A stays ended |
+| 17 | arrives 08:57:30, read at 08:59:10 | auction 0 MW; day-ahead plan by the finished reading |
+| 18 | confirmation at 08:57:59 / at 08:58:00 | counts for the auction / only for the day-ahead plan |
+| 19 | a reader never finishes | 0 MW for auction and day-ahead plan; the unread message is escalated; the plan itself follows M6 |
+| 20 | the reply cannot be read | no proposal, text shown; holds stay, a tighter limit that was found still applies |
+| 21 | the reply contradicts itself | no proposal, both sentences shown; holds stay, a tighter limit that was found still applies |
+| 22 | the reply arrives at 08:50:00 / at 08:50:01 | used for the proposal / no reply as far as the proposal is concerned; a tighter limit in it still applies |
+| 23 | the reply names a tighter limit | tighter at once, without a person |
+| 24 | a person without the right role, or code, confirms | refused, holds stay |
+| 25 | the control system limits to 0.5; the end of a text hold of 0.4 is confirmed | 0.5 |
+| 26 | FCR share sold at 08:00, a message is still unread at 08:58 | no aFRR offer, `fcr_conflict`, provisional until 12:00 |
+
+### What it changes on the opened cases of 3C
+
+Recorded answers, no new model call. For sizing only, not a result; rules 2 and 3 are in neither column, as in the table further above.
+
+| | as registered | corrected |
 | :--- | ---: | ---: |
 | too loose without a person, of 240 | 4 | 4 |
 | cases in which something is held | 223 | 228 |
-| withheld W(F), MWh; share of W0 | 988.8; 1.06 | 1019.2; 1.10 |
-| releasable D_F, MWh | 590.0 | 620.4 |
-| Qwen: proposals, wrong ones, right share of D_F | 76, 15, 74 % | 81, 15, 76 % |
-| word lists: the same | 77, 22, 69 % | 80, 22, 68 % |
+| withheld W(F), MWh; share of W0 | 988.8; 1.06 | 1042.0; 1.12 |
+| releasable D_F, MWh | 590.0 | 643.2 |
+| Qwen: proposals, wrong ones, right share of D_F | 76, 15, 74 % | 84, 15, 76 % |
+| word lists: the same | 77, 22, 69 % | 83, 22, 69 % |
 | Qwen's lead in net volume, MWh; lower 95 % bound | 94; -15 | 110; -2 |
-| controls that do not concern the site and are held, of 20 | 3 | 8, of which 5 as in C4 |
+| controls that do not concern the site and are held, of 20 | 3 | 8, of which 5 are recognised ends |
 
-- Only 5 of the 240 cases change, all of them withdrawals in which the release is right. The price of the rule is small there: 5 more cards and 30 MWh that wait for a click.
-- The 4 cases that are too loose do not change. They are the reason for rules 2 and 3, which this table, like the one above, does not contain. So the numbers of the real floor will be higher.
-- The lower bound is computed with 5,000 samples instead of 20,000. Under "What I expect" the bound is given as -16, from another seed.
-- Without C4 the new rule alone would have broken Q1 on the opened cases (8 instead of at most 4). The condition was changed for this reason and with these numbers known.
+- "As registered" leaves out the form fields of the new message, as the sizing of 2026-12-24 did. If the fields always counted, also for messages about other plants, 17 of the 20 controls would be held.
+- The 4 cases that are too loose are the reason for rules 2 and 3.
+- **The condition on the controls was changed after these numbers were known:** without the exemption the new rule alone would break it (8 instead of at most 4). The new sealed set is the test of it.
+- The lower bounds come from 5,000 samples and another seed than the -16 given under "What I expect".

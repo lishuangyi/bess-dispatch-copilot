@@ -180,7 +180,7 @@ could not show that it earns more than they do.
 | Who decides | Net per day | Compared with the baseline (95 % interval) |
 | :--- | ---: | ---: |
 | Baseline (`bess`: always the same strategy) | 493 EUR | |
-| **Qwen, no advice** (the default) | **494 EUR** | +0.75 [-2.38, +3.53] |
+| **Qwen, no advice** | **494 EUR** | +0.75 [-2.38, +3.53] |
 | Rules only | 516 EUR | +22.32 [+15.28, +29.36] |
 | **Qwen with the rules' advice** (option) | **518 EUR** | +24.24 [+17.52, +31.24] |
 

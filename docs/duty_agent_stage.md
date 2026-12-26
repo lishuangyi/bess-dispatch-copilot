@@ -1,6 +1,7 @@
 # The next stage: an exception duty agent
 
-Written 2026-12-26. This text defines the stage; it is not a registration. Every experiment below gets its own registration before its code. Nothing here is coded or run.
+Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra, xhigh, two rounds and a check of the text). This text defines the stage; it is not a registration. Every experiment below gets its own registration
+before its code. Nothing here is coded or run.
 
 ## Owner decision
 
@@ -10,18 +11,18 @@ Written 2026-12-26. This text defines the stage; it is not a registration. Every
 
 ## What the agent is for
 
-**On an ordinary day** it uses its tools, the rules among them, and nobody has to do anything. No work goes into beating the rules at the daily choice of strategy: 546 days
-gave no sign that the model adds earnings there.
+**On an ordinary day** it uses its tools, the rules among them. No work goes into beating the rules at the daily choice of strategy: 546 days gave no sign that the model adds earnings there.
 
 **When something is not ordinary** it does what a duty engineer does first: read the message, find out what it changes, look up what is missing, prepare a proposal with its evidence, and
-hand it to a person. The person decides.
+hand it to a person, before a commitment is made that cannot be taken back.
 
 | Part | Who |
 | :--- | :--- |
 | Hold the safe limit from the first moment | code |
-| Read free text, notice what is open, choose what to look up, write the proposal and its reasons | Qwen |
+| Read free text, notice what is open, write the proposal and its reasons | Qwen |
 | Compute schedules, check limits and plans | solver and validator, unchanged |
-| Release capacity, approve a plan after an exception | a person |
+| Release a limit that comes from free text | always a real person who may set limits |
+| Approve a plan | a separate decision, by another role; simulated and marked as such in runs without a person |
 
 **What does not change:** the model writes no numbers into a plan, the validator can veto everything, silence never becomes an approval, and a day without an exception runs as today.
 
@@ -30,48 +31,62 @@ hand it to a person. The person decides.
 | Fact | Source |
 | :--- | :--- |
 | A reader that releases capacity by itself is unsafe: Qwen in 18 of 240 cases, word lists in 26 | [3C](clarification_experiment.md) |
-| As a proposer on the same, opened cases, Qwen releases 74 % of the possible capacity correctly, word lists 69 %; 15 of 76 and 22 of 77 proposals are wrong | [3D](confirm_release_experiment.md), sizing only |
-| A limit known before 09:00 leaves 26 of 288 test branches without a plan; one known after the auction 266 of 288 | [3B, stage 1](text_events_experiment.md) |
+| As a proposer on the same, opened cases, Qwen releases 76 % of the possible capacity correctly, word lists 69 %; 15 of 84 and 22 of 83 proposals are wrong | [3D](confirm_release_experiment.md), sizing only |
+| A limit known before the 09:00 gate leaves 26 of 288 test branches without a plan; one known after that gate 266 of 288 | [3B, stage 1](text_events_experiment.md) |
 | All 18 injected power cuts of the long run ended in an escalation | [long run](rules_qwen_experiment.md) |
 | Whether Qwen chooses its checks sensibly has never been tested: so far there was one optional check, and it always asked for it | [brain system](brain_system.md) |
 
-**A warning for the second part.** In all these escalations code already names the cause (`fcr_conflict`, `commitment_undeliverable`, `infeasible`). A model that repeats it adds nothing. An
-investigation is only worth testing where the cause does not stand in one field: sources that contradict each other, a message without a value, two changes at once, a forecast that is late for
-a reason that stands elsewhere.
+## The smallest stage that gives an honest answer
 
-## The steps
+| Step | Content | Goes on if |
+| :--- | :--- | :--- |
+| 1 | **Action catalogue** and paper check (below). A document, no code, no GPU | the owner approves the scope after it, before any code of step 2; it also decides whether the optional part exists |
+| 2 | Mechanism of [3D](confirm_release_experiment.md), stage 1: holds, confirmation, deadlines, queue. No model, no person | M1 to M8 pass |
+| 3 | 3D, stage 2: floor and proposals on a new sealed set, Qwen against word lists | Q1 and Q2 pass, enough can be won back, at most 40 wrong proposals. With fewer than 5, P1 cannot pass |
+| 4 | 3D, stage 3: a real person works with the cards | reported, end of the stage |
 
-| Step | Content | Needs | Goes on if |
-| :--- | :--- | :--- | :--- |
-| 1 | Reading with confirmation, mechanism: floor, card, ledger ([3D](confirm_release_experiment.md), stage 1) | no model, no person | M1 to M7 pass |
-| 2 | The same on a new sealed set (3D, stage 2) | Qwen, new cases | Q1 and Q2 pass |
-| 3 | **Investigation**: Qwen chooses its checks on mixed exceptions, against a fixed workflow with the same tools | own registration, new cases | see the stopping rule |
-| 4 | A real person works with the cards (3D, stage 3) | the owner, 1.5 to 2 hours | P1 to P4 pass |
-| 5 | One continuous run of the connected system | what passed before | reported, no gate on earnings |
+**Optional, only if the paper check finds enough:** an experiment on Qwen's choice of checks, with its own registration.
 
-Step 3 does not depend on step 2 and may come before it. Step 4 needs step 2.
+**Postponed until a part has shown its value:** the connection to the daily run, a long run of the whole system, larger tests with many messages at once, and booking the cost of a commitment that cannot be met. A booked chain of days
+stops today at such a commitment. A later test therefore uses an ordinary chain for the accounts and separate matched branches for exceptions.
 
-### Outline of step 3 (to be registered separately)
+### Step 1: what can a person do, and does looking things up matter?
 
-- **Before the registration:** a list of what a person can really do after an exception, for example after the auction, and what each option costs. The system today only escalates, and the cost of an
-  unresolved commitment is not booked. Without this list "a workable proposal" cannot be scored.
-- **Cases:** exceptions with one cause, with two, and with contradicting or missing sources; written and sealed as in 3C.
-- **Arms:** Qwen chooses which tools to call; a fixed workflow that calls the tools in a sensible fixed order; the fixed workflow with Qwen only writing the summary. Same tools, same limit on calls.
-- **Measured:** cause right, proposal workable according to the validator, unsafe proposals, calls and seconds until the hand-over, statements in the report without evidence.
+**The catalogue**, short, with one row per action: phase (before the offers, after sending, after the award, after the freeze); who may do it; what evidence it needs; latest useful start and how long it takes; effect on power, reserve and
+stored energy; cost: known, bounded or unknown; what happens if it fails or nobody answers; how success is checked. It starts from what the system already knows ([exception node](exception.md), [escalations](escalations.md)). Replacement capacity from others, outside
+help or changes to accepted commitments count as not available until their mechanism is established. "Nothing can be done, escalate" is a valid row.
+
+**The paper check.** The tools here are local and take seconds, so a fixed workflow can simply fetch everything. And in the escalations seen so far code already names the cause (`fcr_conflict`, `commitment_undeliverable`, `infeasible`). A choice of checks
+can matter only in situations in which all three hold:
+
+1. the right action depends on evidence that is not fetched by default;
+2. getting or presenting it costs something scarce: a person's or publisher's attention, time before a deadline, or measured room in the model's context that cheap filtering cannot make;
+3. a simple fixed rule cannot tell from the default evidence whether it is worth getting.
+
+**At least three distinct families** of such situations must exist, each with cases in which the evidence changes the action and cases in which fetching it is a waste. With fewer, the experiment is dropped and the stage says so: the possible value lies in reading and
+proposing. That would be a statement about this workload, not about what Qwen can do. Three is a minimum of scope, not a statistical size.
+
+**If it goes on**, three arms: Qwen chooses the checks; the strongest fixed workflow or "fetch everything", with the same Qwen to interpret; a deterministic workflow without a model. The first two show whether choosing is worth something, the first and the last what the model
+adds in all.
 
 ## When the stage has reached its aim
 
-1. Without a person no limit read from free text is loosened and no plan after an exception is approved, in any case. In a long run without a person the tight limit stays, and approvals are
-   marked as simulated, as today.
-2. On sealed cases the agent is better than its counterpart without a model (word lists, fixed workflow) in at least one of the two tasks, by a margin fixed before the run.
-3. A real person finds its wrong proposals and is faster with it than without it.
+1. No limit from free text is released without a real person, in any test.
+2. On the new sealed set Qwen's proposals are better than those of the word lists by the registered margin.
+3. A real person finds its wrong proposals, wins back useful capacity safely, and is faster on right and empty cases than with the text alone.
 
-## Stopping rules
+This would show value of an exception duty **assistant** that reads and proposes, on this workload. That Qwen is valuable at **choosing investigations** is a second, separate claim, and only the optional experiment could show it.
 
-- The fixed workflow is as good as Qwen's own choice of checks: the workflow is used, and no value of the model for investigations is claimed.
-- The word lists propose as well as Qwen: the loop may be used with them, and no value of the model for reading is claimed.
-- Both: the 4B model as the brain of this system is called into question, and this is reported as the result of the stage.
-- The person overlooks wrong proposals: no release on a proposal of Qwen, also not with a click.
+## How it can end otherwise
+
+Every comparison has three outcomes: a relevant lead shown, a relevant lead excluded, undecided. Not having shown a lead is not the same as being equal.
+
+| Outcome | What is said |
+| :--- | :--- |
+| Lead over the word lists excluded | No value of the model as a proposer is claimed. The word lists may take its place there; the floor still contains a reading by Qwen |
+| Undecided | Said as it is. No new try on the same cases |
+| The person overlooks wrong proposals | No release on a proposal of Qwen, also not with a click |
+| Lead excluded, and the paper check or its experiment is negative | The 4B model as the brain of this system is called into question, as the result of the stage |
 
 The 3D registration expects its own gate Q3 (Qwen's lead over word lists) to fail. The stage can fail, and it is planned so that this can be seen.
 
@@ -84,6 +99,7 @@ control room; the question how often exceptions happen, which the synthetic case
 
 | Decision | Needed before |
 | :--- | :--- |
-| Take part as the person in step 4? Which of German and English without help? | step 2, because it changes the cases |
-| Second annotator: Sonnet (default) or Codex | step 2 |
-| Which brain runs on ordinary days: `qwen` (default today), `rules+qwen`, or the rules without a model call | step 5 |
+| Take part as the person in step 4 (up to 96 cards, about two hours)? Which of German and English without help? | step 3, because it changes the cases |
+| Second annotator: Sonnet (default) or Codex | step 3 |
+| Must a real person approve every plan on a day with an exception, or only release limits? | the connection to the daily run |
+| Which brain runs on ordinary days? The command line default is `rules`; Codex suggests `rules+qwen`, Claude the rules without a model call, because the run showed no gain from the call | the connection to the daily run |
