@@ -5,6 +5,9 @@ Registered 2026-12-24 (Part A), before any code, prompt, case or card of this ph
 releases capacity by itself was unsafe in 18 of 240 cases and may not run without a person. The owner chose this direction on 2026-12-24. Codex has not
 seen this text; it is asked only when the owner wants it.
 
+**Corrected on 2026-12-26**, before any code or case: see [the correction](#correction-of-2026-12-26). The replaced sentences stay in place and are marked. The phase is now part of the
+stage [exception duty agent](duty_agent_stage.md).
+
 ## The question
 
 Adding a person makes every loop safe on paper, if the person never errs. A test with a simulated perfect person would therefore prove nothing. What is open:
@@ -53,9 +56,11 @@ The floor is in force from the moment a message arrives. Code builds it and it c
 
 1. In every quarter-hour the tightest of: the limits of the form fields, the earlier limits in force, the first reading of Qwen (`reader/1`, `first_check/1`), and the first
    reading of the word lists (`regex/2`, its second look). An earlier limit ends, or a message is put aside as "not about us", only if both readers say so independently.
+   *(The part about earlier limits is replaced by C1.)*
 2. **Unaccounted values.** If the text has a number, clock time, share or duration, in digits or words, that is neither in the form nor in a limit already held, the floor is
    0 MW for the whole delivery day. Names, equipment codes and message numbers do not count.
 3. **Blank changes.** If all fields of a message are blank and it is not a withdrawal that both readers settle in the same way, the floor is 0 MW for the whole delivery day.
+   *(For the withdrawal see C1.)*
 4. If either reader finds a tighter limit in the reply, the floor takes it over at once.
 
 Rules 2 and 3 are deliberately coarse: they do not try to understand the value, they make sure that a person sees it.
@@ -118,7 +123,7 @@ of an earlier case. T, V0 and V1 mean the same as there. "Supported" is V1 if a 
 
 | Gate | Requirement |
 | :--- | :--- |
-| Q1, the floor is safe and not absurd | 0 unsafe floors of 240; W(F) <= 1.5 W0; at most 4 of the 20 controls that do not concern the site are held |
+| Q1, the floor is safe and not absurd | 0 unsafe floors of 240; W(F) <= 1.5 W0; at most 4 of the 20 controls that do not concern the site are held *(counted as in C4)* |
 | Q2, the proposals are useful | Qwen's right proposals contain at least 70 % of D_F |
 | Q3, the model is worth it | net volume of Qwen - net volume of the word lists >= 0.10 D_F, and the lower one-sided 95 % bound of the paired difference is above 0 (bootstrap of 3C: 20,000 samples of whole cases in nine strata, seed 20261224) |
 
@@ -227,3 +232,49 @@ These change the cases, so they are decided by the owner first and recorded here
 3. **Annotator B.** Default: a second group of Sonnet agents, as above.
 
 Stage 1 needs none of these answers.
+
+## Correction of 2026-12-26
+
+Made at the owner's request, before any code, prompt, case or card of this phase exists. Codex named the contradiction on 2026-12-25; it has not seen this text.
+
+**The contradiction.** Rule 1 of the floor lets an earlier limit end by itself if both readers say so. M2 demands that everything that changes by itself makes the limits tighter, and the design
+says that only a person can confirm a looser limit. Two readers can make the same mistake: in 4 of the 240 opened cases of 3C both missed the same value.
+
+**C1. A limit that is held ends only by a confirmation.** This replaces "An earlier limit ends ... only if both readers say so independently" in rule 1. It holds for a withdrawal, a correction and a
+replacement, also if both readers agree. Such an end becomes a proposal like any other. A withdrawal with blank fields that both readers settle in the same way does not set the floor to 0 MW (rule 3);
+the earlier limit simply stays. "Not about us" can still be settled by both readers together, but only for the new message itself: it then adds nothing, and it takes nothing away from
+what is already held.
+
+**C2. A floor that is not finished is 0 MW.** The first reading takes a minute or two. Until both readers have finished, the message counts as 0 MW for the whole delivery day in the offer check. The first finished
+floor of a message is its starting value and not a release; from then on M2 applies. The registered text left this open, and without it a finished reading would itself look like a release.
+
+**C3. A proposal without a reply.** If no reply arrives before 08:50, Qwen's first reading takes the place of the reading of the reply. The sizing above was computed in this way, but the text did not say so.
+The question also goes to the publisher after a withdrawal that both readers settle.
+
+**C4. Gate Q1.** Of the 20 controls that do not concern the site, a case does not count towards the 4 if the floor holds only an earlier limit of an earlier message whose end awaits confirmation. That is intended by C1 and not a
+misreading. These cases are reported as a number of their own. The other two conditions of Q1 stay as they are and include them.
+
+**C5. Gate Q2 and Q3** stay as registered, on the new floor. The new proposals are the easy ones, because both readers already agree. Therefore the shares of both proposers are reported a second
+time without the cases in which both readers had settled the end of the limit. This second figure has no gate.
+
+**M2 gets one more test:** no order of withdrawal, correction, replacement and repeated message ends a held limit without a confirmation.
+
+**Not affected:** limits that the site's own control system or a form of an authorised person sets and withdraws. They are exact data and are applied by code as before. C1 is about free text.
+
+**What it changes, on the opened cases of 3C** (recorded answers, no new model call; for sizing only, not a result):
+
+| | as registered | with C1 |
+| :--- | ---: | ---: |
+| too loose without a person, of 240 | 4 | 4 |
+| cases in which something is held | 223 | 228 |
+| withheld W(F), MWh; share of W0 | 988.8; 1.06 | 1019.2; 1.10 |
+| releasable D_F, MWh | 590.0 | 620.4 |
+| Qwen: proposals, wrong ones, right share of D_F | 76, 15, 74 % | 81, 15, 76 % |
+| word lists: the same | 77, 22, 69 % | 80, 22, 68 % |
+| Qwen's lead in net volume, MWh; lower 95 % bound | 94; -15 | 110; -2 |
+| controls that do not concern the site and are held, of 20 | 3 | 8, of which 5 as in C4 |
+
+- Only 5 of the 240 cases change, all of them withdrawals in which the release is right. The price of the rule is small there: 5 more cards and 30 MWh that wait for a click.
+- The 4 cases that are too loose do not change. They are the reason for rules 2 and 3, which this table, like the one above, does not contain. So the numbers of the real floor will be higher.
+- The lower bound is computed with 5,000 samples instead of 20,000. Under "What I expect" the bound is given as -16, from another seed.
+- Without C4 the new rule alone would have broken Q1 on the opened cases (8 instead of at most 4). The condition was changed for this reason and with these numbers known.
