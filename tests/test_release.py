@@ -221,7 +221,7 @@ def test_plan_and_selection():
 
 
 def test_the_seal(tmp_path):
-    assert not rc.check_seal(cc.SEAL)
+    assert not rc.check_seal() and not rc.check_seal(cc.SEAL)
     f = tmp_path / "SEALED"
     f.write_text("0" * 64 + "  README.md\n")
     assert rc.check_seal(f) == ["README.md is missing or changed since sealing"]
