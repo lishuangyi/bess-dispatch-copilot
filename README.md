@@ -115,6 +115,7 @@ compare. Then it **decides**, using only options the tools have evaluated. Every
 
 | Time | What happens | Who |
 | :--- | :--- | :--- |
+| 08:00 | If a known power limit leaves the FCR share no valid schedule, cut the share | code |
 | 08:30 | Look up the known power limits, then choose how much capacity to offer, and at what price | code, then LLM |
 | 08:59 | Look up the limits again and validate the offers; if they fail, use the baseline offer, or none | code |
 | 09:00 | Submit the aFRR offers | code |
@@ -158,7 +159,11 @@ at different times:
 The 26 early escalations are days on which the FCR share, fixed at 08:00, no longer fits under the limit. Once
 the offers are sent they can no longer be changed, so most late limits need a person. Another 288 runs in which the limit
 was withdrawn all ended with an approved plan. No invalid plan was ever frozen.
-This test used the rules' choices, not the Qwen brain ([details](docs/text_events_experiment.md)).
+
+Since that test, a limit known before 08:00 also cuts the FCR share. The same 144 combinations of limit and day then all ended with
+an approved plan ([details](docs/confirm_release_experiment.md#result-of-stage-1-2026-12-26)).
+
+Both tests used the rules' choices, not the Qwen brain ([details of the first](docs/text_events_experiment.md)).
 
 ### Does it earn more?
 
@@ -206,17 +211,20 @@ It reads better than simple rules, but not safely enough to act alone. Every tes
 When the rules are unsure they ask a human, so all 13 of their notice errors were harmless. Of Qwen's 9 notice errors, 8
 were unsafe: it missed a limit or acted when it should not have. That is why code checks every model answer.
 
-Two later tests asked whether Qwen could turn messages into power limits without a person. Both failed, so **neither is
+Three later tests asked whether Qwen could help turn messages into power limits. All three failed, so **none of this is
 connected to the system**:
 
 | Test | Qwen | Improved rules | Needed |
 | :--- | :--- | :--- | :--- |
 | Read a notice (80 clear ones, 30 unclear) | 54 of 80 right, 2 wrong actions | 68 of 80 right, 11 wrong actions | 60 of 80, 8 more than the rules, 0 wrong actions |
 | Ask the sender, then read the reply (240 cases) | 18 unsafe, 82 % of the possible capacity recovered | 26 unsafe, 74 % | 0 unsafe, at least 70 %, and a clear lead over the rules |
+| Hold every possible limit, let Qwen propose which to release (240 new cases) | 69.97 % of the releasable capacity rightly proposed, 13 of 87 proposals wrong | 59.5 %, 17 of 74 wrong | at least 70 % and a clear lead over the rules; 0 unsafe holds, but there was 1 |
 
 In the first test tev1, a second small model, checked Qwen's answers. In the second, replies that contradict themselves
-were the hardest: Qwen took one half as the answer in 7 of 15. Details:
-[reading notices](docs/text_events_experiment.md), [asking the sender](docs/clarification_experiment.md).
+were the hardest: Qwen took one half as the answer in 7 of 15. In the third, a person was meant to confirm each release.
+The test ended before that step, so nobody has tried it with a real person. Details:
+[reading notices](docs/text_events_experiment.md), [asking the sender](docs/clarification_experiment.md),
+[proposing a release](docs/confirm_release_experiment.md).
 
 ### Keep in mind
 
@@ -224,7 +232,7 @@ were the hardest: Qwen took one half as the answer in 7 of 15. Details:
 - The exchange and the approvals are simulated in the long run.
 - In the 546-day run the faults test stopping safely, not recovery: on days with a power limit that version escalated and
   submitted no day-ahead plan. Planning under a limit came later and has not been run with the Qwen brain.
-- The messages in the two later reading tests were written by a language model. Real ones may be clearer or worse.
+- The messages in the three later reading tests were written by a language model. Real ones may be clearer or worse.
 
 Full method and caveats: [docs/brain_system.md](docs/brain_system.md) and
 [docs/sealed_results.md](docs/sealed_results.md).

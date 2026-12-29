@@ -128,4 +128,4 @@ control room; the question how often exceptions happen, which the synthetic case
 ## Found afterwards, still to be repaired (2026-12-26)
 
 - **`start_level` checks nothing in the daily agent.** `src/copilot/agent/check.py` takes the start energy of the plan and the value it is compared with from the same draft. Codex compared all 546 days of the `rules+qwen` run with the books: no difference. The check needs the start energy from the books.
-- The figure of power limits in the README calls 288 branches "known after the auction". Half of them became known at 09:30, after the offers and before the award.
+- The figure of power limits in the README calls 288 branches "known after the auction". Half of them became known at 09:30, after the offers and before the award. *Repaired in 10a5b0d.*
