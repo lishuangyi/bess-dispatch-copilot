@@ -7,6 +7,13 @@ Written 2026-12-26, revised the same day after a review by Codex (GPT-6.3 Astra,
 - 2026-12-26: the stage [exception duty agent](duty_agent_stage.md) ended without a pass. A read-only analyst of past records was judged to be worth too little.
 - The same day, after two discussions with Codex (GPT-6.3 Astra, xhigh): the owner chose the **operating console**, for requests with several conditions. First only "what would happen if ...", nothing is applied. This text comes first, without code.
 - 2026-12-26, before any request was written: **it is enough if the console is more convenient than the page.** That a model is needed is then not claimed.
+- 2026-12-29: **Codex writes the open requests, not the owner.** This departs from step 1 below. Step 1 can then no longer show that the owner has such requests.
+
+## Result of step 1 (2026-12-29)
+
+**Condition not met: 0 of the 5 open requests are in scope, at least 3 were needed.** The page covers none of them either. [Requests and judgement](console_requests_open.md). They ask about another day than tomorrow, about today, about the past month, and about net earnings; the first version answers only "what would happen tomorrow", in planning value. The writer and the reviewer were separate fresh sessions of the same model.
+
+By the table below there are two ways on: change the scope once, or stop. The reviewer recommends stopping. **The owner decides.** Until then no hidden requests are written and no code.
 
 ## What the console is for
 
