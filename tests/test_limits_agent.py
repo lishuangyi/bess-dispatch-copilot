@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from copilot.agent.brain import FixedBrain
-from copilot.agent.check import SimulatedApprover, held_above_cap, validate
+from copilot.agent.check import EnergyBook, SimulatedApprover, held_above_cap, validate
 from copilot.agent.episodes import ARRIVALS, DAYS, LIMITS, active_snapshot, limit_events, seeded
 from copilot.agent.limit_events import NO_LIMITS, LimitFeed, load_events, local
 from copilot.agent.plant import PlantError, PlantInfeasible
@@ -116,10 +116,13 @@ def test_registered_design():
 
 # ---------------------------------------------------------------------- the orchestrator on a fake plant
 class FakePlant:
-    """Idle schedules at 1.05 MWh. An option offers `want` MW of POS in every block, cut to what the caps leave."""
+    """Idle schedules, so the stored energy stays at `e`.
 
-    def __init__(self, fcr=0.0, want=0.8, broken=None, liar=False):
+    An option offers `want` MW of POS in every block, cut to what the caps leave."""
+
+    def __init__(self, fcr=0.0, want=0.8, broken=None, liar=False, e=1.0):
         self.y, self.want, self.broken, self.liar = [fcr] * 6, want, broken or {}, liar
+        self.e, self.p_dis0 = e, 0.0  # p_dis0: MW discharged in the first hour of a plan for the DA market
         self.log = []
 
     def call(self, op, **kw):
@@ -157,7 +160,7 @@ class FakePlant:
             raise PlantInfeasible("MILP failed: status=2 ")
         return [0.0 if sid == "S0" else self.want if self.liar else min(self.want, r) for r in room]
 
-    def _draft(self, pos):
+    def _draft(self, pos, p_dis0=0.0):
         return {
             "day": self.day.isoformat(),
             "resolution": "hour",
@@ -166,16 +169,16 @@ class FakePlant:
             "starts_ms": [int(t.timestamp() * 1000) for t in self.starts],
             "forecast": [80.0] * 24,
             "p_ch_mw": [0.0] * 24,
-            "p_dis_mw": [0.0] * 24,
-            "e_mwh": [1.05] * 25,
-            "e_start_mwh": 1.05,
+            "p_dis_mw": [p_dis0] + [0.0] * 23,
+            "e_mwh": [self.e] + [self.e - p_dis0 / 0.95] * 24,
+            "e_start_mwh": self.e,
             "fcr_share": self.y,
             "afrr_pos_mw": pos,
             "afrr_neg_mw": [0.0] * 6,
             "band_h": 0.375,
             "reserves_relaxed": False,
             "planned_da_eur_forecast": 0.0,
-            "planned_e_end_mwh": 1.05,
+            "planned_e_end_mwh": self.e - p_dis0 / 0.95,
             "battery": {"soc_min": 0.0, "soc_max": 1.0, "eta_ch": 0.95, "eta_dis": 0.95},
         }
 
@@ -222,9 +225,15 @@ class FakePlant:
     def plan_da(self, posture):
         if any(p > r + 1e-9 for p, r in zip(self.sent, self._room(), strict=True)):
             raise PlantInfeasible("MILP failed: status=2 ")
-        return self._draft(self.sent)
+        self.plan = self._draft(self.sent, self.p_dis0)
+        return self.plan
+
+    def _plan_of(self, day):
+        self.open_day(day)
+        return self._draft([0.0] * 6)
 
     def close_day(self):
+        self.e = self.plan["e_mwh"][-1]
         return {"booked": True}
 
 
@@ -415,11 +424,98 @@ def test_derate_fault_and_events_do_not_mix(tmp_path):
         o.day(DAY)
 
 
+# ---------------------------------------------------------------------- the start energy
+NEXT = "2025-02-06"
+
+
+def two_days(tmp_path, plant, between=lambda plant: None, faults=None, events=()):
+    """Two booked days in a row; `between` may tamper with the plant after the first."""
+    t = Trace(tmp_path / "t.jsonl")
+    o = Orchestrator(FixedBrain("S2"), plant, t, "2025-01-01", faults, feed=LimitFeed(events, "BESS-01"))
+    o.day(DAY)
+    between(plant)
+    try:
+        o.day(NEXT)
+    finally:
+        tr = [json.loads(x) for x in t.path.read_text().splitlines()]
+    return tr, o
+
+
+@pytest.mark.parametrize("events", [(), (event(at="08:00", mw=0.9),)])
+def test_the_energy_is_carried_into_the_next_day(tmp_path, events):
+    plant = FakePlant(want=0.1)
+    plant.p_dis0 = 0.19
+    tr, o = two_days(tmp_path, plant, events=events)
+    assert [r["kind"] for r in tr if r["clock"] == "12:00" and r["kind"] != "tool"] == ["freeze", "freeze"]
+    assert plant.e == pytest.approx(0.6) and o.energy.start("2025-02-07") == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("wrong", [1.0, 0.8 + 2e-5, 0.0])
+def test_a_wrong_start_energy_stops_the_day_before_the_offers(tmp_path, wrong):
+    """The plant forgets or changes what is stored: its own drafts agree with themselves, the books do not."""
+    plant = FakePlant(want=0.0)
+    plant.p_dis0 = 0.19
+    with pytest.raises(TechnicalError, match="start_level"):
+        two_days(tmp_path, plant, lambda p: setattr(p, "e", wrong))
+    tr = [json.loads(x) for x in (tmp_path / "t.jsonl").read_text().splitlines() if NEXT in x]
+    assert (tr[-1]["clock"], tr[-1]["kind"]) == ("08:59", "technical_error")
+    assert not kinds(tr, "submit_reserve", "approval", "freeze")
+
+
+@pytest.mark.parametrize("events", [[], [event(at="08:00", mw=0.9)]])
+def test_a_wrong_start_energy_in_the_plan_is_never_booked(tmp_path, events):
+    """The offers were right; the plan for the DA market starts from another energy."""
+
+    class Drifts(FakePlant):
+        def auction(self):
+            self.e = 0.9
+            return super().auction()
+
+    plant = Drifts()
+    with pytest.raises(TechnicalError, match="10:05: start_level: the draft has 0.9 MWh, the books 1.0 MWh"):
+        one_day(tmp_path, events, plant=plant, book=True)
+    assert "submit_reserve" in plant.log and "close_day" not in plant.log
+
+
+def test_the_first_day_and_a_gap_start_at_the_initial_level(tmp_path):
+    book = EnergyBook()
+    assert book.start(DAY) == 1.0
+    book.close(FakePlant(e=0.4)._plan_of(DAY))
+    assert book.start(NEXT) == 0.4 and book.start("2025-02-07") == 1.0
+    with pytest.raises(TechnicalError, match="start_level"):
+        one_day(tmp_path, [], plant=FakePlant(e=1.05, want=0.0))
+
+
+def test_a_day_that_is_not_booked_leaves_the_books_alone(tmp_path):
+    plant = FakePlant(want=0.0)
+    plant.p_dis0 = 0.19
+    _, _, o = one_day(tmp_path, [], plant=plant, book=False)
+    assert o.energy.start(NEXT) == 1.0
+
+
+def test_an_escalated_day_without_limit_events_is_booked_as_the_plant_books_it(tmp_path):
+    """The derate of phase 2: no approved plan, but the plant books its last one, and the next day starts from it."""
+    plant = FakePlant(want=0.0)
+    plant.p_dis0 = 0.85  # too much under the derate
+    plan_da = plant.plan_da
+
+    def under_derate(posture, p_max_mw=None):
+        if p_max_mw:
+            raise PlantInfeasible("MILP failed: status=2 ")
+        return plan_da(posture)
+
+    plant.plan_da = under_derate
+    stop = lambda p: setattr(p, "p_dis0", 0.0)  # noqa: E731  (the second day stands still)
+    tr, o = two_days(tmp_path, plant, stop, faults={(DAY, "derate"): 0.8})
+    assert [r["kind"] for r in tr if r["clock"] == "12:00" and r["kind"] != "tool"] == ["escalate", "freeze"]
+    assert o.energy.start("2025-02-07") == plant.e < 0.2  # not the initial level
+
+
 # ---------------------------------------------------------------------- approvals and seeded violations
 def test_approval_is_bound_to_the_snapshot():
     p = FakePlant()
     p.open_day(DAY)
-    val, h = validate(p._draft([0.0] * 6))
+    val, h = validate(p._draft([0.0] * 6), e_start_mwh=1.0)
     ap = SimulatedApprover()
     assert not ap.approve(h, "s1")  # never validated
     ap.register(h, val, "s1")

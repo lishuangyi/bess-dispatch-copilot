@@ -19,7 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 from copilot.agent.brain import FixedBrain, RulesBrain
-from copilot.agent.check import held_above_cap, validate
+from copilot.agent.check import EnergyBook, held_above_cap, recheck
 from copilot.agent.episodes import (
     CHAIN,
     DAYS,
@@ -159,9 +159,10 @@ def snapshot(day: str, limits: tuple[Limit, ...] | str) -> LimitSnapshot:
 
 
 # ---------------------------------------------------------------------- run
-def branch(plant, rule, day: str, path: Path, led: Ledger | None) -> str:
+def branch(plant, rule, day: str, path: Path, led: Ledger | None, energy: EnergyBook) -> str:
     feed = HoldFeed((), (led,) if led else ())
-    orch = Orchestrator(FixedBrain(rule.strategy, rule.constraint), plant, Trace(path), START, feed=feed)
+    brain = FixedBrain(rule.strategy, rule.constraint)
+    orch = Orchestrator(brain, plant, Trace(path), START, feed=feed, energy=energy)
     try:
         orch.day(day, book=False)
     except TechnicalError:
@@ -194,9 +195,11 @@ def run(a) -> None:
         for d in plant.days:
             if d in days:
                 rule = chain.brain.incumbent
-                outcomes[branch(plant, rule, d, out / "branches" / f"{d}_N.jsonl", None)] += 1
+                outcomes[branch(plant, rule, d, out / "branches" / f"{d}_N.jsonl", None, chain.energy)] += 1
                 for w, s in design(scripts):
-                    outcomes[branch(plant, rule, d, out / "branches" / f"{d}_{w}_{s}.jsonl", script(d, w, s))] += 1
+                    outcomes[
+                        branch(plant, rule, d, out / "branches" / f"{d}_{w}_{s}.jsonl", script(d, w, s), chain.energy)
+                    ] += 1
                 print(f"{d} {rule.key} {dict(outcomes)} {time.monotonic() - t0:.0f} s", flush=True)
             chain.day(d)
         plant.call("finish", out=str(out), name=CHAIN, keep_from=START)
@@ -285,7 +288,7 @@ def check_branch(r: dict, base: dict, rows: dict, seen: dict) -> dict[str, list[
     if conflict and r["outcome"] == "escalated" and r["reason"] != "fcr_conflict":
         bad["M6"].append(f"wrong reason {r['reason']}")
     if r["outcome"] == "frozen":
-        val, _ = validate(r["draft"], commitments=award(r), events=snaps["da"].visible)
+        val, _ = recheck(r["draft"], commitments=award(r), events=snaps["da"].visible)
         if not val.passed:
             bad["M6"].append(f"frozen plan fails {val.failed}")
     bad["M6"] += expected(r, base, rows, conflict)
