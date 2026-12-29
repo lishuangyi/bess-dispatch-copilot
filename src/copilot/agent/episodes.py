@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from copilot.agent.brain import FixedBrain, RulesBrain
-from copilot.agent.check import SimulatedApprover, held_above_cap, to_plan, validate
+from copilot.agent.check import EnergyBook, SimulatedApprover, held_above_cap, recheck, to_plan
 from copilot.agent.limit_events import NO_LIMITS, LimitFeed, LimitSnapshot, local
 from copilot.agent.plant import REPO, PlantClient
 from copilot.agent.run import Orchestrator, TechnicalError, Trace, verify_trace
@@ -86,9 +86,10 @@ def limit_events(day: str, limit: str, arrival: str, site_id: str = "BESS-01") -
 
 
 # ---------------------------------------------------------------------- run
-def branch(plant, rule, day: str, path: Path, events: list[Event]) -> str:
+def branch(plant, rule, day: str, path: Path, events: list[Event], energy: EnergyBook) -> str:
     """One branch: an orchestrator of its own, fixed to the rule's choice. The outcome is in its trace."""
-    orch = Orchestrator(FixedBrain(rule.strategy, rule.constraint), plant, Trace(path), START, feed=LimitFeed(events))
+    brain, feed = FixedBrain(rule.strategy, rule.constraint), LimitFeed(events)
+    orch = Orchestrator(brain, plant, Trace(path), START, feed=feed, energy=energy)
     try:
         orch.day(day, book=False)
     except TechnicalError:
@@ -116,11 +117,11 @@ def run(a) -> None:
         for d in plant.days:
             if d in days:
                 rule = chain.brain.incumbent  # no episode day is a review day, so this is the rule's choice of the day
-                outcomes[branch(plant, rule, d, out / "branches" / f"{d}_N.jsonl", [])] += 1
+                outcomes[branch(plant, rule, d, out / "branches" / f"{d}_N.jsonl", [], chain.energy)] += 1
                 for w in limits:
                     for x in arrivals:
                         path = out / "branches" / f"{d}_{w}_{x}.jsonl"
-                        outcomes[branch(plant, rule, d, path, limit_events(d, w, x))] += 1
+                        outcomes[branch(plant, rule, d, path, limit_events(d, w, x), chain.energy)] += 1
                 print(f"{d} {rule.key} {dict(outcomes)} {time.monotonic() - t0:.0f} s", flush=True)
             chain.day(d)
         plant.call("finish", out=str(out), name=CHAIN, keep_from=START)
@@ -224,7 +225,7 @@ def oracle(base: dict, com: dict, snap: LimitSnapshot) -> str:
     from copilot.solver import solve_plan
 
     s, battery, rules = _solver_inputs()
-    _, content = to_plan(base, com, snap.visible)
+    _, content = to_plan(base, com, snap.visible, e_start_mwh=base["e_start_mwh"])
     starts = [r.delivery_start_utc for r in content.forecast.rows]
     lim, issues = limits_from_snapshot(content, starts, base["dt_h"], s.forms, battery.p_max_mw, battery.e_max_mwh)
     if issues:
@@ -269,7 +270,7 @@ def check_early(rows: dict, base: dict) -> dict:
         over = held_above_cap(d, r["draft"]["dt_h"], sent, last_snapshot(r).visible)
         if max(over["pos"].max(), over["neg"].max()) > 1e-6:
             issues.append(f"{_name(r)}: offers above the residual cap")
-        val, _ = validate(r["draft"], commitments=award(r), events=last_snapshot(r).visible)
+        val, _ = recheck(r["draft"], commitments=award(r), events=last_snapshot(r).visible)
         if not val.passed:
             issues.append(f"{_name(r)}: frozen plan fails {val.failed}")
         if x == "B" and (d, w, "E") in rows and offers(r) != offers(rows[d, w, "E"]):
@@ -295,7 +296,7 @@ def check_late(rows: dict, base: dict) -> dict:
         elif (r["reason"] or "optimal") != status:
             issues.append(f"{_name(r)}: {r['outcome']} ({r['reason']}) but the independent solve says {status}")
         if r["outcome"] == "frozen":
-            val, _ = validate(r["draft"], commitments=award(r), events=snap.visible)
+            val, _ = recheck(r["draft"], commitments=award(r), events=snap.visible)
             if not val.passed:
                 issues.append(f"{_name(r)}: frozen plan fails {val.failed}")
     return _verdict(issues, outcomes=dict(n))
@@ -313,7 +314,7 @@ def check_withdrawn(rows: dict, base: dict) -> dict:
             issues.append(f"{_name(r)}: offers differ from {'N' if x == 'X1' else 'E'}")
         if r["outcome"] != "frozen":
             issues.append(f"{_name(r)}: {r['outcome']} ({r['reason']})")
-        elif not validate(r["draft"], commitments=award(r))[0].passed:
+        elif not recheck(r["draft"], commitments=award(r))[0].passed:
             issues.append(f"{_name(r)}: frozen plan invalid without the limit")
     return _verdict(issues, outcomes=dict(n))
 
@@ -335,7 +336,7 @@ def seeded(day: str, limit: str, base: dict, early: dict | None) -> list[tuple[s
     over = held_above_cap(day, dt_h, mw, snap.visible)
     if max(over["pos"].max(), over["neg"].max()) > 1e-6:
         out.append(
-            ("unlimited offers", "reserve_power" in validate(draft, commitments=mw, events=snap.visible)[0].failed)
+            ("unlimited offers", "reserve_power" in recheck(draft, commitments=mw, events=snap.visible)[0].failed)
         )
     room = held_above_cap(day, dt_h, {"fcr_share": [1.0] * 6, "pos_mw": [0.0] * 6, "neg_mw": [0.0] * 6}, snap.visible)
     caps = 1.0 - room["fcr"]  # rated power is 1 MW
@@ -345,11 +346,9 @@ def seeded(day: str, limit: str, base: dict, early: dict | None) -> list[tuple[s
         p_ch, p_dis = list(f["p_ch_mw"]), list(f["p_dis_mw"])
         p_ch[k], p_dis[k] = 0.0, caps[k] + 0.05
         bad = _with_powers(f, p_ch, p_dis, f["e_start_mwh"])
-        out.append(
-            ("slot above its cap", "power_bounds" in validate(bad, commitments=c, events=snap.visible)[0].failed)
-        )
+        out.append(("slot above its cap", "power_bounds" in recheck(bad, commitments=c, events=snap.visible)[0].failed))
         other = f | {"afrr_pos_mw": [x + 0.1 for x in f["afrr_pos_mw"]]}
-        got = validate(other, commitments=c, events=snap.visible)[0].failed
+        got = recheck(other, commitments=c, events=snap.visible)[0].failed
         out.append(("own reserve figures", "reserves_match_commitments" in got))
     n = len(caps)
     b = int(np.argmax([caps[i * n // 6 : (i + 1) * n // 6].min() for i in range(6)]))
@@ -359,10 +358,10 @@ def seeded(day: str, limit: str, base: dict, early: dict | None) -> list[tuple[s
         "afrr_pos_mw": pos,
         "afrr_neg_mw": [0.0] * 6,
     }
-    got = validate(idle, commitments={"fcr_share": [0.0] * 6, "pos_mw": pos, "neg_mw": [0.0] * 6}, events=snap.visible)
+    got = recheck(idle, commitments={"fcr_share": [0.0] * 6, "pos_mw": pos, "neg_mw": [0.0] * 6}, events=snap.visible)
     out.append(("no energy behind the reserve", got[0].failed == ("reserve_energy",)))
     ap = SimulatedApprover()  # an approval under the limits of another moment
-    ok, h = validate(draft, commitments=mw)
+    ok, h = recheck(draft, commitments=mw)
     ap.register(h, ok, NO_LIMITS.id)
     out.append(("stale approval", ok.passed and ap.approve(h, NO_LIMITS.id) and not ap.holds(h, snap.id)))
     return out

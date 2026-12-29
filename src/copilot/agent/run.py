@@ -38,12 +38,12 @@ from copilot.agent.brain import (
     consistent,
     well_formed,
 )
-from copilot.agent.check import SimulatedApprover, held_above_cap, validate
+from copilot.agent.check import EnergyBook, SimulatedApprover, held_above_cap, validate
 from copilot.agent.limit_events import NO_LIMITS, ZONE, LimitFeed, load_events, local
 from copilot.agent.plant import BESS_PYTHON, REPO, PlantClient, PlantError, PlantInfeasible
 from copilot.hashing import sha256_obj
 
-VERSION = "orchestrator/3"
+VERSION = "orchestrator/4"
 BESS_OFFER = Candidate(strategy="S1", constraint="normal")
 NO_AFRR = {"strategy": "S0", "constraint": "normal", "posture": None}  # the ladder's last rung, not a brain's choice
 TICK = dt.timedelta(microseconds=1)  # an event exactly at a gate is late for it
@@ -100,6 +100,7 @@ class Orchestrator:
         faults: dict | None = None,
         calls_log: Path | None = None,
         feed: LimitFeed | None = None,
+        energy: EnergyBook | None = None,
     ):
         self.brain, self.plant, self.trace, self.start = brain, plant, trace, start
         self.fallback = brain if isinstance(brain, RulesBrain) else RulesBrain()
@@ -107,6 +108,7 @@ class Orchestrator:
         self.faults = faults or {}  # {(day, "timeout"): point, (day, "derate"): p_max_mw}
         self.calls_log = calls_log
         self.feed = feed or LimitFeed()
+        self.energy = energy or EnergyBook()  # a branch that books nothing reads the books of its chain
         self.snap = NO_LIMITS  # the limits the plant works under
         self.limited = False  # whether any limit event concerns the day
         self.dt_h = None  # slot length of the day, known once a limit is set
@@ -345,6 +347,15 @@ class Orchestrator:
         return self.fallback.decide("capacity", packet, res).choice
 
     # ------------------------------------------------------------------ limits and offers
+    def _validate(self, d: str, clock: str, draft: dict, **kw):
+        """The independent validator, with the start energy of the books and not the one the draft names. A draft from
+        another energy means that plant and books disagree: a fault that stops the run, so that it is never booked."""
+        e = self.energy.start(d)
+        val, h = validate(draft, e_start_mwh=e, **kw)
+        if "start_level" in val.failed:
+            raise self._fault(d, clock, f"start_level: the draft has {draft['e_start_mwh']} MWh, the books {e} MWh")
+        return val, h
+
     def _fault(self, d: str, clock: str, e: Exception | str) -> TechnicalError:
         self.trace(d, clock, "technical_error", error=str(e)[-300:])
         return TechnicalError(f"{d} {clock}: {str(e)[-300:]}")
@@ -395,7 +406,7 @@ class Orchestrator:
             except PlantError as e:
                 raise self._fault(d, clock, e) from e
             mw = {"fcr_share": o["fcr_share"], "pos_mw": o["offer_pos_mw"], "neg_mw": o["offer_neg_mw"]}
-            val, _ = validate(o["draft"], commitments=mw, events=self.snap.visible)
+            val, _ = self._validate(d, clock, o["draft"], commitments=mw, events=self.snap.visible)
             made_under = o["snapshot_id"] or NO_LIMITS.id
             self.trace(
                 d, clock, "offer_check", option=key, snapshot_id=made_under, passed=val.passed, failed=list(val.failed)
@@ -453,7 +464,7 @@ class Orchestrator:
         raise self._fault(d, clock, "the validator rejects the plan the solver found")
 
     def _approve_under_limits(self, d: str, clock: str, draft: dict, com: dict) -> str | None:
-        val, h = validate(draft, commitments=com, events=self.snap.visible)
+        val, h = self._validate(d, clock, draft, commitments=com, events=self.snap.visible)
         self.trace(
             d,
             clock,
@@ -515,6 +526,7 @@ class Orchestrator:
             if plan is None:
                 raise self._fault(d, "12:00", f"escalated ({why}): a chain of booked days cannot continue")
             booked = self._tool(d, "12:00", "close_day")
+            self.energy.close(plan["draft"])
         self.trace(
             d,
             "12:00",
@@ -531,16 +543,17 @@ class Orchestrator:
         )
         return plan is not None
 
-    def _freeze_draft(self, d: str, posture: str, com: dict) -> tuple[str, bool, str]:
-        """10:05: DA draft -> validator -> simulated approval; a vetoed non-default posture falls back to as_planned."""
+    def _freeze_draft(self, d: str, posture: str, com: dict) -> tuple[str, bool, str, dict]:
+        """10:05: DA draft -> validator -> simulated approval; a vetoed non-default posture falls back to as_planned.
+        Also returns the last draft, which is what the plant books at 12:00, approved or not."""
         draft = self._tool(d, "10:05", "plan_da", posture=posture)
-        val, h = validate(draft, commitments=com)
+        val, h = self._validate(d, "10:05", draft, commitments=com)
         self.trace(d, "10:05", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
         if not val.passed and posture != "as_planned":
             self.stats["vetoes"] += 1
             posture = "as_planned"
             draft = self._tool(d, "10:06", "plan_da", posture=posture)
-            val, h = validate(draft, commitments=com)
+            val, h = self._validate(d, "10:06", draft, commitments=com)
             self.trace(d, "10:06", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
         if not val.passed:
             self.stats["vetoes"] += 1
@@ -551,7 +564,7 @@ class Orchestrator:
         if derate is not None:  # an asset event after approval, before the DA gate
             self.stats["faults"].append(f"{d}: derate to {derate} MW at 10:30")
             self.trace(d, "10:30", "fault", fault="derate", p_max_mw=derate)
-            val, h0 = validate(draft, {"p_max_mw": derate}, commitments=com)
+            val, h0 = self._validate(d, "10:30", draft, limits={"p_max_mw": derate}, commitments=com)
             self.trace(
                 d,
                 "10:30",
@@ -568,14 +581,14 @@ class Orchestrator:
                 self.trace(d, "10:30", "approval_withdrawn", plan_sha256=h, reason="invalid under the derate")
                 try:
                     draft = self._tool(d, "10:31", "plan_da", posture=posture, p_max_mw=derate)
-                    val, h = validate(draft, commitments=com)
+                    val, h = self._validate(d, "10:31", draft, commitments=com)
                     self.trace(d, "10:31", "validate", plan_sha256=h, passed=val.passed, failed=list(val.failed))
                     self.approver.register(h, val)
                     ok = self.approver.approve(h)
                 except PlantError as e:
                     self.trace(d, "10:31", "replan_failed", error=str(e)[-300:])
                 self.trace(d, "10:32", "approval", approver=SimulatedApprover.label, plan_sha256=h, approved=ok)
-        return h, ok, posture
+        return h, ok, posture, draft
 
     # ------------------------------------------------------------------ one delivery day
     def day(self, d: str, book: bool = True) -> None:
@@ -627,9 +640,13 @@ class Orchestrator:
             posture = choice2.posture
             ok = self._finish_under_limits(d, posture, com, offer, how2, book)
         else:
-            h, ok, posture = self._freeze_draft(d, choice2.posture, com)
+            h, ok, posture, draft = self._freeze_draft(d, choice2.posture, com)
             if posture != choice2.posture:
                 how2 = "fallback_veto"
+            booked = None
+            if book:
+                booked = self._tool(d, "12:00", "close_day")
+                self.energy.close(draft)
             self.trace(
                 d,
                 "12:00",
@@ -638,7 +655,7 @@ class Orchestrator:
                 approved=ok,
                 posture=posture,
                 how=how2,
-                booked=self._tool(d, "12:00", "close_day") if book else None,
+                booked=booked,
                 note=None if ok else "no valid approved plan: escalated to the operator",
             )
         self.incumbent = k = f"{offer.choice['strategy']}:{offer.choice['constraint']}"

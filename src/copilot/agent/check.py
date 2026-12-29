@@ -39,9 +39,32 @@ def _site() -> tuple[SiteSettings, dict]:
     return s, load_yaml(s.battery_file)
 
 
-def to_plan(draft: dict, commitments: dict | None = None, events: tuple = ()) -> tuple[Plan, SnapshotContent]:
-    """The draft as a Plan, and the snapshot it is checked against. `commitments` are the MW recorded at the gate or by
-    the exchange (fcr_share, pos_mw, neg_mw per block); without them the draft's own are taken, which checks nothing."""
+class EnergyBook:
+    """The energy stored at the start of each day, carried from the plans that were booked. The plant is never asked:
+    its drafts are checked against this. Without the day before, a day starts at the battery's initial level."""
+
+    def __init__(self):
+        self._last: tuple[dt.date, float] | None = None  # the last booked day and the energy at its end
+
+    def start(self, day: str) -> float:
+        if self._last and self._last[0] == dt.date.fromisoformat(day) - dt.timedelta(days=1):
+            return self._last[1]
+        _, bat = _site()
+        return float(bat["soc_init"] * bat["e_max_mwh"])
+
+    def close(self, draft: dict) -> None:
+        _, bat = _site()
+        lo, hi = (float(bat[k] * bat["e_max_mwh"]) for k in ("soc_min", "soc_max"))
+        self._last = dt.date.fromisoformat(draft["day"]), min(max(float(draft["e_mwh"][-1]), lo), hi)
+
+
+def to_plan(
+    draft: dict, commitments: dict | None = None, events: tuple = (), *, e_start_mwh: float
+) -> tuple[Plan, SnapshotContent]:
+    """The draft as a Plan, and the snapshot it is checked against. `e_start_mwh` is the energy the day starts with
+    by the books (EnergyBook), not by the draft. `commitments` are the MW recorded at the
+    gate or by the exchange (fcr_share, pos_mw, neg_mw per block); without them the draft's own are taken, which
+    checks nothing."""
     s, _ = _site()
     day = dt.date.fromisoformat(draft["day"])
     starts = [dt.datetime.fromtimestamp(ms / 1000, tz=dt.UTC) for ms in draft["starts_ms"]]
@@ -107,18 +130,23 @@ def to_plan(draft: dict, commitments: dict | None = None, events: tuple = ()) ->
             )
             for b in range(6)
         ),
-        targets=PlanTargets(e_start_mwh=draft["e_start_mwh"]),
+        targets=PlanTargets(e_start_mwh=e_start_mwh),
         events=events,
     )
     return plan, content
 
 
 def validate(
-    draft: dict, limits: dict | None = None, commitments: dict | None = None, events: tuple = ()
+    draft: dict,
+    limits: dict | None = None,
+    commitments: dict | None = None,
+    events: tuple = (),
+    *,
+    e_start_mwh: float,
 ) -> tuple[ValidationResult, str]:
     """Validate a draft against the site battery, tightened by the draft's operating constraint and by `limits`
     (phase 2's whole-day derate, {"p_max_mw": 0.6}); tightening only, never loosening. `events` are the visible limit
-    events (VisibleEvent), `commitments` the recorded MW (see to_plan)."""
+    events (VisibleEvent), `commitments` the recorded MW, `e_start_mwh` the start energy by the books (see to_plan)."""
     s, bat = _site()
     bat = dict(bat)
     tight = dict(draft["battery"])
@@ -134,8 +162,14 @@ def validate(
             bat[k] = min(bat[k], v)
         elif bat.get(k) is not None:
             bat[k] = min(bat[k], v)
-    plan, content = to_plan(draft, commitments, events)
+    plan, content = to_plan(draft, commitments, events, e_start_mwh=e_start_mwh)
     return validate_plan(plan, content, bat, s.validator, day_end="free", check_forecast=True), plan.sha256
+
+
+def recheck(draft: dict, **kw) -> tuple[ValidationResult, str]:
+    """validate() for a recorded draft, taken by itself. The record does not hold the books, so the start energy is not
+    checked here; the run did that (since orchestrator/4)."""
+    return validate(draft, e_start_mwh=draft["e_start_mwh"], **kw)
 
 
 def held_above_cap(day: str, dt_h: float, commitments: dict, events: tuple) -> dict:

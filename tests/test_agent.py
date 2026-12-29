@@ -102,9 +102,9 @@ def _draft(p_dis0=0.0):
 def test_validator_adapter_vetoes():
     from copilot.agent.check import SimulatedApprover, validate
 
-    ok, h = validate(_draft())
+    ok, h = validate(_draft(), e_start_mwh=1.0)
     assert ok.passed, ok.failed
-    bad, h2 = validate(_draft(p_dis0=2.0))  # beyond P_max, and the energy path no longer adds up
+    bad, h2 = validate(_draft(p_dis0=2.0), e_start_mwh=1.0)  # beyond P_max, and the energy path no longer adds up
     assert not bad.passed and h2 != h
     ap = SimulatedApprover()
     ap.register(h, ok)
@@ -112,7 +112,9 @@ def test_validator_adapter_vetoes():
     assert ap.approve(h) and not ap.approve(h2)
     tight = _draft()
     tight["battery"] = {"soc_min": 0.6, "soc_max": 0.9}  # an operating constraint tightens the site battery
-    assert not validate(tight)[0].passed
+    assert not validate(tight, e_start_mwh=1.0)[0].passed
+    wrong, _ = validate(_draft(), e_start_mwh=0.9)  # the draft agrees with itself, not with the books
+    assert wrong.failed == ("start_level",)
 
 
 def test_qwen_schemas_and_text():

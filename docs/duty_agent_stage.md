@@ -125,7 +125,10 @@ control room; the question how often exceptions happen, which the synthetic case
 | Must a real person approve every plan on a day with an exception, or only release limits? | the connection to the daily run |
 | Which brain runs on ordinary days? The command line default is `rules`; Codex suggests `rules+qwen`, Claude the rules without a model call, because the run showed no gain from the call | the connection to the daily run |
 
-## Found afterwards, still to be repaired (2026-12-26)
+## Found afterwards (2026-12-26), repaired since
 
 - **`start_level` checks nothing in the daily agent.** `src/copilot/agent/check.py` takes the start energy of the plan and the value it is compared with from the same draft. Codex compared all 546 days of the `rules+qwen` run with the books: no difference. The check needs the start energy from the books.
+  *Repaired 2026-12-29 (`orchestrator/4`).* The orchestrator now carries the stored energy itself (`EnergyBook`), from the plans that were booked, and never asks the plant. A draft that starts from another energy stops the run as a technical error, before the offers are sent if it shows at 08:59; such a plan is never booked.
+  Repeated with the real planner: 546 days of `bess`, `rules` and the recorded `rules+qwen`, 90 days of recorded `qwen`, and the 1,176 branches of phase 3D. No draft was stopped; all decisions, plans and books are as before. The only difference in the branches is the version label of the ledger, which changed in 32e6fab.
+  Not covered: the reports that read recorded drafts afterwards cannot check the start energy again, because a branch does not record the books.
 - The figure of power limits in the README calls 288 branches "known after the auction". Half of them became known at 09:30, after the offers and before the award. *Repaired in 10a5b0d.*

@@ -80,7 +80,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         chain = Orchestrator(RulesBrain(), plant, Trace(Path(tmp) / "rules.jsonl"), START)
         model = AdvisedQwenBrain(a.step1 / "recording.jsonl", "replay")
-        both = Orchestrator(model, plant, Trace(Path(tmp) / "both.jsonl"), START)
+        both = Orchestrator(model, plant, Trace(Path(tmp) / "both.jsonl"), START, energy=chain.energy)
         try:
             for d in plant.days:
                 if d >= START and is_sample(d):
