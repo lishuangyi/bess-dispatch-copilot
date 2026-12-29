@@ -58,8 +58,8 @@ ARRIVALS = {  # id -> visible at, withdrawn at (D-1, local)
     "X1": ("08:00", "08:45"),
     "X2": ("08:00", "10:20"),
 }
-NEW_OPS = {"set_limits", "offer", "submit_none", "commitments"}  # plant calls phase 2 did not have
-NEW_KINDS = {"offer_check", "limits"}
+NEW_OPS = {"set_limits", "cap_fcr", "offer", "submit_none", "commitments"}  # plant calls phase 2 did not have
+NEW_KINDS = {"offer_check", "limits", "holds", "fcr_offer", "fcr_conflict"}
 MWH = ("pos", "neg", "fcr")
 
 

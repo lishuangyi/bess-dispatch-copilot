@@ -436,3 +436,6 @@ and 52 % is recovered. The errors of the two readers are mostly different ones. 
 - The set is opened. It may serve regression tests, not another score.
 - The limits of the claim above still hold: one model family wrote the texts and most labels, 32 cases lack the second annotator, the change `first_check/1` and the code were not
   reviewed by Codex.
+
+**Note of 2026-12-24:** the next phase, in which Qwen only proposes and a person confirms every release, is registered in
+[confirm_release_experiment.md](confirm_release_experiment.md).

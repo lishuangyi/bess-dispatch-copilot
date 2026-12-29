@@ -16,6 +16,7 @@ JSON request per line on stdin, one JSON answer per line on stdout:
 Power limits (docs/text_events_experiment.md, stage 1), all of them optional; without a limit a day runs as before:
 
     {"op": "set_limits", "snapshot_id": "...", "windows": [{"start_ms": .., "end_ms": .., "available_mw": 0.6}]}
+    {"op": "cap_fcr"}                                   -> the FCR share, cut if the limits leave it no schedule
     {"op": "offer", "sid": "S2", "constraint": "normal"} -> the offers in full precision and their planned schedule
     {"op": "submit_none"}                               -> no aFRR offer at all
     {"op": "commitments"}                               -> FCR share, sent and accepted MW in full precision
@@ -54,7 +55,7 @@ import plans  # noqa: E402  (the research planner: contexts, parse, terminal_of,
 POL = RESEARCH / "policies"
 SHADOW = HERE.parents[1] / "results/brain/research/audit/net.parquet"
 DIRS = ("POS", "NEG")
-VERSION = "plant/2"
+VERSION = "plant/3"
 
 NO_AFRR = "S0"  # the last rung of the offer ladder; not a strategy a brain can choose
 REGISTRY = {  # id -> (sizing policy or None for bess, quote rule)
@@ -97,6 +98,31 @@ class SlotCaps:
             fcr = [(lp.idx("y_fcr", b), self.p_max)] if "y_fcr" in lp.blocks else []
             for power, reserve in (("p_dis", "c_pos"), ("p_ch", "c_neg")):
                 lp.add_row([(lp.idx(power, t), 1.0), (lp.idx(reserve, b), 1.0), *fcr], -np.inf, float(self.caps[t]))
+
+    def add_revenue(self, lp, ctx) -> None:
+        pass
+
+    def settle(self, schedule, realised_prices):
+        return np.zeros(len(realised_prices))
+
+
+class ShareCap:
+    """An upper bound of the FCR share per block as rows of the MILP: y_fcr[b] <= y_max[b]."""
+
+    name = "share_cap"
+
+    def __init__(self, y_max):
+        self.y_max = y_max
+
+    def gate_closure_utc(self, delivery_day):
+        return None
+
+    def add_variables(self, lp, ctx) -> None:
+        pass
+
+    def add_occupancy_constraints(self, lp, ctx) -> None:
+        for b, y in enumerate(self.y_max):
+            lp.add_row([(lp.idx("y_fcr", b), 1.0)], -np.inf, float(y))
 
     def add_revenue(self, lp, ctx) -> None:
         pass
@@ -201,7 +227,8 @@ class Plant:
             ctx=self.ctxs.get(d),
             cand={},
             chosen=None,
-            caps=None,  # per-slot available power while a limit is active; set after stage 1, so FCR never sees it
+            caps=None,  # per-slot available power while a limit is active; set after stage 1 (FCR: see cap_fcr)
+            fcr_cut=False,
             snapshot_id=None,
             statuses=[],
         )
@@ -209,7 +236,7 @@ class Plant:
         r1 = self._solve(f, dt_h, self.battery, self._markets(vals=(bp, bn)), e_init=self.e, e_final=None)
         mv = r1.market_vars or {}
         if "y_fcr" in mv:
-            y = np.floor(np.clip(np.asarray(mv["y_fcr"], float), 0.0, 1.0) * self.p_vl / 0.1 + 1e-6) * 0.1 / self.p_vl
+            y = self._floor_share(mv["y_fcr"])
         else:
             y = np.zeros(N_BLOCKS, int)
         t.update(
@@ -220,6 +247,34 @@ class Plant:
             cn1=np.asarray(mv.get("c_neg", np.zeros(N_BLOCKS))),
         )
         return self.situation()
+
+    def _floor_share(self, y) -> np.ndarray:
+        """The share rounded down to whole 0.1 MW."""
+        return np.floor(np.clip(np.asarray(y, float), 0.0, 1.0) * self.p_vl / 0.1 + 1e-6) * 0.1 / self.p_vl
+
+    def cap_fcr(self) -> dict:
+        """M9 of phase 3D, at the FCR gate: the frozen share stays if it has a schedule without aFRR under the active
+        limits. If not, stage 1 is solved again under them with the frozen share as upper bound. Never raised."""
+        from bess.core.markets.afrr import N_BLOCKS
+
+        t = self.today
+        y0, vals, zero = t["y"], (t["bq"]["POS"], t["bq"]["NEG"]), (np.zeros(N_BLOCKS), np.zeros(N_BLOCKS))
+        if t["caps"] is not None and t["has_fcr"] and np.any(y0 > 0):
+            kw = dict(e_init=self.e, e_final=None)
+            try:
+                self._solve(t["f"], t["dt_h"], self.battery, self._markets(y0, zero, vals), **kw)
+            except RuntimeError:  # proven: no schedule (anything else is a SolverFault)
+                ms = [*self._markets(vals=vals), ShareCap(y0)]
+                r1 = self._solve(t["f"], t["dt_h"], self.battery, ms, **kw)
+                mv = r1.market_vars
+                y = np.minimum(self._floor_share(mv["y_fcr"]), y0)
+                cp1, cn1 = np.asarray(mv["c_pos"]), np.asarray(mv["c_neg"])
+                t.update(y=y, r1=r1, cp1=cp1, cn1=cn1, floored0=True, fcr_cut=True, cand={})
+        return {
+            "fcr_share_before": [float(x) for x in y0],
+            "fcr_share": [float(x) for x in t["y"]],
+            "cut": t["fcr_cut"],
+        }
 
     def _markets(self, y_fixed=None, c_fixed=None, vals=None) -> list:
         from bess.core.markets.afrr import AFRRMarket
@@ -363,6 +418,7 @@ class Plant:
         zero = (np.zeros(N_BLOCKS), np.zeros(N_BLOCKS)) if sid == NO_AFRR else None
         same_v = np.allclose(v["POS"], bq["POS"], atol=1e-9) and np.allclose(v["NEG"], bq["NEG"], atol=1e-9)
         resized = not same_v or t1b is not None or constraint != "normal" or t["caps"] is not None or zero is not None
+        resized = resized or t["fcr_cut"]  # stage 1's schedule belongs to another share
         if resized:
             yf = t["y"] if t["has_fcr"] else None
             r = self._solve(
@@ -761,6 +817,7 @@ def main() -> None:
                 "candidates": p.candidates,
                 "shadow_history": p.shadow_history,
                 "set_limits": p.set_limits,
+                "cap_fcr": p.cap_fcr,
                 "offer": p.offer,
                 "submit_reserve": p.submit_reserve,
                 "submit_none": p.submit_none,
