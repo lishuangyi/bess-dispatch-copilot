@@ -1,4 +1,4 @@
-# bess-dispatch-copilot
+# LLM Agent for Battery Dispatch with Independent Safety Checks
 
 **An AI agent that runs a grid battery: it reads the situation, picks a strategy, and explains why.**
 
